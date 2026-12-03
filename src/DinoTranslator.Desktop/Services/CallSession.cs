@@ -1045,15 +1045,27 @@ public sealed class CallSession(
     }
 
     /// <summary>Tradução de texto escrito; sem motor que traduza texto (ou com erro), vai sem tradução.</summary>
+    /// <summary>
+    /// Tradução de um texto escrito. Normalmente pela tradução da chamada; se ela ainda está ligando
+    /// (ela espera a mídia começar, que vem um pouco depois da conexão), direto pelo motor: texto não
+    /// precisa de microfone, e a mensagem escrita logo no começo não sai sem tradução.
+    /// </summary>
     private async Task<string?> TranslateWrittenAsync(string text, CaptionOwner author)
     {
-        if (_translation is not { CanTranslateText: true } translation)
-        {
-            return null;
-        }
         try
         {
-            return await translation.TranslateTextAsync(text, author, CancellationToken.None);
+            if (_translation is { } translation)
+            {
+                return translation.CanTranslateText ? await translation.TranslateTextAsync(text, author, CancellationToken.None) : null;
+            }
+            var settings = translationSettings.Current;
+            if (Translator != TranslatorSide.Here || Peer is not { } peer || profiles.Current is not { } me
+                || engines.Create(settings, settings.Provider == TranslationProvider.Local ? CurrentEngineChoice() : null) is not { CanTranslateText: true } engine)
+            {
+                return null;
+            }
+            var (source, target) = author == CaptionOwner.Me ? (me.Language, peer.Language) : (peer.Language, me.Language);
+            return await LiveTranslation.TranslateTextAsync(engine, glossaries?.Personal ?? Glossary.Empty, text, source, target, CancellationToken.None);
         }
         catch (Exception)
         {
