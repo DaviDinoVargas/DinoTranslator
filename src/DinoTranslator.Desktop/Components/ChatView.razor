@@ -1,7 +1,10 @@
 @using DinoTranslator.Desktop.Services.Plus
 @using DinoTranslator.Shared.Social
-@implements IDisposable
+@implements IAsyncDisposable
 @inject PlusState State
+@inject DinoTranslator.Desktop.Services.Translation.SpeechEngineFactory Engines
+@inject DinoTranslator.Desktop.Services.Translation.TranslationSettingsStore TranslationSettings
+@inject IUiDispatcher Ui
 @inject DirectCalls Calls
 @inject PlusGlossary Glossaries
 @inject IJSRuntime Js
@@ -188,10 +191,31 @@
       <button type="button" class="icon-button" aria-label="Cancelar a resposta" @onclick="() => _replyTo = null"><Icon Name="fechar" /></button>
     </div>
   }
+  @if (_dictation.State != DictationState.Off)
+  {
+    <p class="chat__dictation" role="status">
+      <span class="chat__dictation-dot" aria-hidden="true"></span>@(_dictation.State switch
+      {
+          DictationState.Preparing => "Preparando o reconhecimento de fala…",
+          DictationState.Finishing => "Terminando a última frase…",
+          _ => "Ouvindo. Fale e clique no microfone para parar; o texto fica para você revisar.",
+      })
+    </p>
+  }
+  else if (_dictation.Problem is { } dictationProblem)
+  {
+    <p class="login__error" role="alert"><Icon Name="alerta" />@dictationProblem</p>
+  }
   <form class="composer chat__composer" @onsubmit="SendAsync">
     <input class="composer__input" type="text" @bind="_draft" @bind:event="oninput" @bind:after="TypedAsync" maxlength="@SocialLimits.MaxMessageLength"
-           placeholder="@($"Mensagem em {LanguageName(MyLanguage)}")" aria-label="Escrever mensagem" autocomplete="off" />
-    <button type="submit" class="composer__send" disabled="@(_sending || string.IsNullOrWhiteSpace(_draft))" aria-label="Enviar" title="Enviar">
+           placeholder="@($"Mensagem em {LanguageName(MyLanguage)}")" aria-label="Escrever mensagem" autocomplete="off"
+           readonly="@Dictating" />
+    <button type="button" class="composer__mic @(Dictating ? "composer__mic--on" : "")" @onclick="ToggleDictationAsync"
+            disabled="@(_dictation.State == DictationState.Finishing)" aria-pressed="@(Dictating ? "true" : "false")"
+            aria-label="@(Dictating ? "Parar o ditado" : "Ditar mensagem")" title="@(Dictating ? "Parar o ditado" : "Ditar mensagem")">
+      <Icon Name="microfone" />
+    </button>
+    <button type="submit" class="composer__send" disabled="@(_sending || Dictating || string.IsNullOrWhiteSpace(_draft))" aria-label="Enviar" title="Enviar">
       <Icon Name="enviar" />
     </button>
   </form>
@@ -199,7 +223,9 @@
 
 @code {
     private ElementReference _list;
+    private ChatDictation _dictation = default!;
     private string _draft = "";
+    private string _beforeDictation = "";
     private string _editText = "";
     private string _query = "";
     private string _searched = "";
@@ -251,6 +277,8 @@
         State.Changed += OnChanged;
         Calls.Changed += OnChanged;
         Glossaries.Changed += OnChanged;
+        _dictation = new ChatDictation(() => Engines.CreateForDictation(TranslationSettings.Current), Js, Ui, TimeProvider.System);
+        _dictation.Changed += OnDictated;
     }
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
@@ -268,10 +296,35 @@
 
     private Task TypedAsync() => State.TypingAsync(Channel.Id);
 
+    private bool Dictating => _dictation.State != DictationState.Off;
+
+    /// <summary>Microfone: começa a ditar (no idioma de quem escreve) ou para e deixa o texto para revisar.</summary>
+    private async Task ToggleDictationAsync()
+    {
+        if (Dictating)
+        {
+            await _dictation.StopAsync();
+            return;
+        }
+        _beforeDictation = _draft;
+        await _dictation.StartAsync(MyLanguage, Glossary?.Phrases(MyLanguage) ?? []);
+    }
+
+    /// <summary>O texto que já estava na caixa, seguido do que está sendo ditado.</summary>
+    private void OnDictated()
+    {
+        if (_dictation.Text is { Length: > 0 } dictated)
+        {
+            var text = string.IsNullOrWhiteSpace(_beforeDictation) ? dictated : $"{_beforeDictation.TrimEnd()} {dictated}";
+            _draft = text.Length <= SocialLimits.MaxMessageLength ? text : text[..SocialLimits.MaxMessageLength];
+        }
+        InvokeAsync(StateHasChanged);
+    }
+
     private async Task SendAsync()
     {
         var text = _draft.Trim();
-        if (text.Length == 0 || _sending)
+        if (text.Length == 0 || _sending || Dictating)
         {
             return;
         }
@@ -350,10 +403,12 @@
 
     private async Task DeleteAsync(MessageInfo message) => _error = await State.DeleteAsync(message);
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         State.Changed -= OnChanged;
         Calls.Changed -= OnChanged;
         Glossaries.Changed -= OnChanged;
+        _dictation.Changed -= OnDictated;
+        await _dictation.DisposeAsync();
     }
 }

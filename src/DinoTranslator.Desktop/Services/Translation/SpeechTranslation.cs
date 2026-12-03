@@ -105,6 +105,13 @@ public sealed class SpeechEngineFactory(ModelFolder defaultModels, ExtrasFolder?
             : null;
     }
 
+    /// <summary>
+    /// Ditado no chat: só o reconhecimento (Whisper, licença MIT). O idioma de origem é o mesmo do
+    /// destino, então nenhum tradutor é carregado — vale mesmo sem o MarianMT instalado.
+    /// </summary>
+    public ISpeechTranslationEngine? CreateForDictation(TranslationSettings settings) =>
+        CreateForPlus(settings) ?? (settings.Provider == TranslationProvider.Local ? Create(settings) : null);
+
     /// <summary>Por que a versão Plus está sem tradução neste computador, se estiver.</summary>
     public string? PlusTranslationProblem(TranslationSettings settings) =>
         CreateForPlus(settings) is not null ? null

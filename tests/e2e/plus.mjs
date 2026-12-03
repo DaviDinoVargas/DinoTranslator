@@ -72,7 +72,8 @@ const messages = `[...document.querySelectorAll('.chat-message')].map(m => ({ au
 
 async function login(app, user) {
   await waitFor(app, `!!window.Blazor`, "Blazor", 60000);
-  await app.evaluate(`Blazor.navigateTo('/conta')`);
+  // Repete até chegar: logo na abertura o roteador ainda pode não estar pronto e a navegação se perde.
+  await waitFor(app, `(() => { if (location.pathname !== '/conta') { Blazor.navigateTo('/conta'); return false; } return true; })()`, `tela da conta (${user})`, 60000);
   await waitFor(app, type("Usuário", user), `usuário (${user})`, 30000);
   await waitFor(app, type("Senha", password), `senha (${user})`);
   await waitFor(app, submit("Senha"), `entrar (${user})`);
@@ -164,6 +165,21 @@ try {
   result.amigo_online_a = await a.evaluate(`!!document.querySelector('.presence--on')`);
   if (process.env.E2E_SHOTS) {
     await a.screenshot(`${process.env.E2E_SHOTS}-plus-direta-dino.png`);
+  }
+
+  // Ditado: o Dino dita (o microfone falso do WebView2 dá bipes, que o motor simulado "reconhece"),
+  // para, revisa e manda; a Anna recebe traduzida como qualquer mensagem.
+  const draft = `document.querySelector('[aria-label="Escrever mensagem"]')?.value || ''`;
+  await waitFor(a, click("Ditar mensagem"), "ditar (A)");
+  result.ditado_ouvindo_a = await waitFor(a, text(".chat__dictation"), "ditado ligado (A)", 30000);
+  result.ditado_texto_a = await waitFor(a, `(() => { const v = ${draft}; return v.includes('trecho') ? v : null; })()`, "texto ditado (A)", 30000);
+  await waitFor(a, click("Parar o ditado"), "parar ditado (A)");
+  await waitFor(a, `!document.querySelector('.chat__dictation') && !document.querySelector('[aria-label="Escrever mensagem"]').readOnly`, "ditado parado (A)", 15000);
+  const dictated = await a.evaluate(draft);
+  await waitFor(a, submit("Escrever mensagem"), "enviar ditado (A)");
+  result.ditado_em_b = await waitFor(b, `(() => { const m = ${messages}.find(m => m.original?.includes(${JSON.stringify("trecho")})); return m?.texto?.startsWith('[ru-RU]') ? m.texto : null; })()`, "mensagem ditada (B)", 20000);
+  if (!result.ditado_em_b.includes(dictated.split(':')[0].replace('[pt-BR] ', ''))) {
+    throw new Error(`ditado diferente: ${dictated} / ${result.ditado_em_b}`);
   }
 
   // Chamada pela conta: o Dino liga da conversa direta e a Anna atende pelo aviso.

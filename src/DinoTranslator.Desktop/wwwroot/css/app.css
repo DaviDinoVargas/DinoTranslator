@@ -2029,6 +2029,62 @@ h2.handshake__step {
   opacity: .55;
 }
 
+/* Ditado: o microfone ao lado de enviar; ligado, fica vermelho e pulsa. */
+.composer__mic {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--vidro-borda);
+  border-radius: 50%;
+  background: var(--vidro);
+  color: var(--texto-2);
+  cursor: pointer;
+  transition: background var(--rapido) var(--curva), color var(--rapido) var(--curva);
+}
+
+.composer__mic:hover:not(:disabled) {
+  background: var(--vidro-2);
+  color: var(--texto);
+}
+
+.composer__mic--on {
+  border-color: transparent;
+  background: var(--vermelho);
+  color: #fff;
+  animation: dictation-pulse 1.6s ease-in-out infinite;
+}
+
+.composer__mic:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.chat__dictation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+.chat__dictation-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--vermelho);
+  animation: dictation-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes dictation-pulse {
+  50% {
+    box-shadow: 0 0 0 6px var(--vermelho-fundo);
+  }
+}
+
 .composer__send {
   display: grid;
   width: 40px;
@@ -3003,9 +3059,10 @@ h2.handshake__step {
   white-space: nowrap;
 }
 
+/* Termo e tradução na primeira linha; idioma e "Adicionar" na segunda. */
 .glossary__add {
   display: grid;
-  grid-template-columns: 1fr 1fr auto auto;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
 
