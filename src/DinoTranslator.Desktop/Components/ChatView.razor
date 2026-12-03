@@ -8,6 +8,7 @@
 @inject DirectCalls Calls
 @inject PlusGlossary Glossaries
 @inject IJSRuntime Js
+@inject Shortcuts Keys
 
 @* Um canal de texto ou uma conversa direta. Cada mensagem aparece no idioma de quem lê
    (traduzida neste computador), com o original embaixo; reações, respostas citando, menções em
@@ -16,7 +17,7 @@
   <header class="chat__head">
     <p class="chat__title">@Title</p>
     <form class="chat__search" @onsubmit="SearchAsync" role="search">
-      <input class="field__input" @bind="_query" placeholder="Buscar" aria-label="Buscar mensagens" maxlength="@SocialLimits.MaxSearchLength" />
+      <input class="field__input" @ref="_search" @bind="_query" placeholder="Buscar" aria-label="Buscar mensagens" maxlength="@SocialLimits.MaxSearchLength" />
     </form>
     @if (Channel.Kind == ChannelKind.Direct)
     {
@@ -270,6 +271,7 @@
 
 @code {
     private ElementReference _list;
+    private ElementReference _search;
     private ChatDictation _dictation = default!;
     private string _draft = "";
     private string _beforeDictation = "";
@@ -332,7 +334,52 @@
         Glossaries.Changed += OnChanged;
         _dictation = new ChatDictation(() => Engines.CreateForDictation(TranslationSettings.Current), Js, Ui, TimeProvider.System);
         _dictation.Changed += OnDictated;
+        Keys.Pressed += OnShortcut;
     }
+
+    /// <summary>Ctrl+F vai para a busca; Esc fecha o que estiver aberto, do mais recente para trás.</summary>
+    private void OnShortcut(ShortcutCommand command) => InvokeAsync(async () =>
+    {
+        if (command == ShortcutCommand.Search)
+        {
+            await _search.FocusAsync();
+            return;
+        }
+        if (command != ShortcutCommand.Close)
+        {
+            return;
+        }
+        if (_editing is not null)
+        {
+            _editing = null;
+        }
+        else if (_reacting is not null)
+        {
+            _reacting = null;
+        }
+        else if (_forwarding)
+        {
+            _forwarding = false;
+        }
+        else if (_selecting)
+        {
+            ToggleSelecting();
+        }
+        else if (_results is not null || _pins is not null)
+        {
+            _results = null;
+            _pins = null;
+        }
+        else if (_replyTo is not null)
+        {
+            _replyTo = null;
+        }
+        else
+        {
+            return;
+        }
+        StateHasChanged();
+    });
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
 
@@ -588,6 +635,7 @@
         Calls.Changed -= OnChanged;
         Glossaries.Changed -= OnChanged;
         _dictation.Changed -= OnDictated;
+        Keys.Pressed -= OnShortcut;
         await _dictation.DisposeAsync();
     }
 }
