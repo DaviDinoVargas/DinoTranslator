@@ -33,6 +33,9 @@ public class ServerFactory : WebApplicationFactory<Program>
 
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"dinotranslator-test-{Guid.NewGuid():N}.db");
 
+    /// <summary>Pasta própria para os anexos do teste (apagada no fim).</summary>
+    public string StoragePath { get; } = Path.Combine(Path.GetTempPath(), $"dinotranslator-test-anexos-{Guid.NewGuid():N}");
+
     public FakeTimeProvider Time { get; } = new(DateTimeOffset.UtcNow);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -44,6 +47,7 @@ public class ServerFactory : WebApplicationFactory<Program>
         builder.UseSetting("Auth:LoginPermitsPerMinute", "1000");
         builder.UseSetting("Auth:RefreshPermitsPerMinute", "1000");
         builder.UseSetting("Auth:RegisterPermitsPerHour", "1000");
+        builder.UseSetting("Storage:Path", StoragePath);
         foreach (var (key, value) in _settings)
         {
             builder.UseSetting(key, value);
@@ -75,5 +79,9 @@ public class ServerFactory : WebApplicationFactory<Program>
         base.Dispose(disposing);
         SqliteConnection.ClearAllPools();
         File.Delete(_databasePath);
+        if (Directory.Exists(StoragePath))
+        {
+            Directory.Delete(StoragePath, recursive: true);
+        }
     }
 }

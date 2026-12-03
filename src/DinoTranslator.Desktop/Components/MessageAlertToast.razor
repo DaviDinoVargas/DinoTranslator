@@ -43,7 +43,7 @@
             { } language when DinoTranslator.Shared.Languages.IsSupported(language) => language,
             _ => State.Me?.Language,
         };
-        return target is not null && Glossaries.For(alert.GroupId) is { } glossary
+        return target is not null && alert.Language.Length > 0 && Glossaries.For(alert.GroupId) is { } glossary
             ? State.Translator.Get(alert.MessageId, null, alert.Text, alert.Language, target, glossary) ?? alert.Text
             : alert.Text;
     }

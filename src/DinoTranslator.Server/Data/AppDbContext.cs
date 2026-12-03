@@ -33,6 +33,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<ChannelReadMark> ChannelReads => Set<ChannelReadMark>();
 
+    public DbSet<Attachment> Attachments => Set<Attachment>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(user =>
@@ -116,6 +118,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             read.HasKey(r => new { r.UserId, r.ChannelId });
             read.HasOne<User>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
             read.HasOne<Channel>().WithMany().HasForeignKey(r => r.ChannelId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Attachment>(attachment =>
+        {
+            attachment.Property(a => a.FileName).HasMaxLength(AttachmentLimits.MaxFileNameLength);
+            attachment.Property(a => a.ContentType).HasMaxLength(64);
+            attachment.HasIndex(a => a.OwnerId);
+            attachment.HasIndex(a => new { a.MessageId, a.CreatedAtUtc });
+            attachment.HasOne<User>().WithMany().HasForeignKey(a => a.OwnerId).OnDelete(DeleteBehavior.Cascade);
+            attachment.HasOne<Channel>().WithMany().HasForeignKey(a => a.ChannelId).OnDelete(DeleteBehavior.Cascade);
+            attachment.HasOne(a => a.Message).WithMany().HasForeignKey(a => a.MessageId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<GlossaryTerm>(term =>

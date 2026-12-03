@@ -12,10 +12,13 @@ RUN dotnet restore src/DinoTranslator.Server/DinoTranslator.Server.csproj
 COPY src/DinoTranslator.Shared/ src/DinoTranslator.Shared/
 COPY src/DinoTranslator.Server/ src/DinoTranslator.Server/
 RUN dotnet publish src/DinoTranslator.Server/DinoTranslator.Server.csproj -c Release -o /app --no-restore
+# Pasta dos anexos já com o dono certo: o volume novo herda isso (a imagem final não tem shell).
+RUN mkdir -p /data/anexos
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled
 WORKDIR /app
 COPY --from=build /app .
+COPY --from=build --chown=1654:1654 /data /data
 ENV ASPNETCORE_URLS=http://+:8080 \
     ASPNETCORE_ENVIRONMENT=Production \
     DOTNET_gcServer=1

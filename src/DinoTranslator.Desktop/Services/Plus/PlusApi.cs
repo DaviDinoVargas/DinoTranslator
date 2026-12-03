@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -11,6 +12,9 @@ public readonly record struct ApiResult<T>(T? Value, string? Error, HttpStatusCo
 {
     public bool Ok => Error is null;
 }
+
+/// <summary>Um anexo baixado: o conteúdo e o tipo informado pelo servidor.</summary>
+public sealed record AttachmentData(byte[] Content, string ContentType);
 
 /// <summary>Chamadas REST da versão paga, sempre com o token de acesso da sessão (renovado sozinho).</summary>
 public sealed class PlusApi(PlusHttp plus, AuthClient auth)
@@ -45,8 +49,36 @@ public sealed class PlusApi(PlusHttp plus, AuthClient auth)
     public Task<ApiResult<MessagePage>> MessagesAsync(Guid channelId, long? before = null, int limit = SocialLimits.DefaultPageSize) =>
         SendAsync<MessagePage>(HttpMethod.Get, SocialRoutes.ChannelMessages(channelId) + $"?limite={limit}" + (before is { } b ? $"&antes={b}" : string.Empty));
 
-    public Task<ApiResult<MessageInfo>> SendMessageAsync(Guid channelId, string content, long? replyTo = null) =>
-        SendAsync<MessageInfo>(HttpMethod.Post, SocialRoutes.ChannelMessages(channelId), new SendMessageRequest(content, replyTo));
+    public Task<ApiResult<MessageInfo>> SendMessageAsync(Guid channelId, string content, long? replyTo = null, IReadOnlyList<Guid>? attachments = null) =>
+        SendAsync<MessageInfo>(HttpMethod.Post, SocialRoutes.ChannelMessages(channelId), new SendMessageRequest(content, replyTo, attachments is { Count: > 0 } ? attachments : null));
+
+    public Task<ApiResult<StorageInfo>> StorageAsync() => SendAsync<StorageInfo>(HttpMethod.Get, SocialRoutes.Storage);
+
+    /// <summary>Manda um arquivo para o canal; ele só aparece para os outros quando for usado numa mensagem.</summary>
+    public Task<ApiResult<AttachmentInfo>> UploadAsync(Guid channelId, string fileName, byte[] content, CancellationToken cancellationToken = default)
+    {
+        var body = new ByteArrayContent(content);
+        body.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        return ExchangeAsync(HttpMethod.Post, SocialRoutes.ChannelAttachments(channelId), body, FileTimeout,
+            request => request.Headers.Add(AttachmentLimits.FileNameHeader, Uri.EscapeDataString(fileName)),
+            ReadJsonAsync<AttachmentInfo>, cancellationToken);
+    }
+
+    public Task<ApiResult<object>> DiscardAttachmentAsync(Guid id) => SendAsync<object>(HttpMethod.Delete, SocialRoutes.Attachment(id));
+
+    public Task<ApiResult<AttachmentData>> DownloadAsync(Guid id, CancellationToken cancellationToken = default) =>
+        ExchangeAsync(HttpMethod.Get, SocialRoutes.Attachment(id), null, FileTimeout, null, async (response, token) =>
+            new AttachmentData(await response.Content.ReadAsByteArrayAsync(token), response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream"),
+            cancellationToken);
+
+    /// <summary>Baixa direto para o arquivo escolhido pela pessoa (sem passar tudo pela memória).</summary>
+    public Task<ApiResult<object>> SaveAttachmentAsync(Guid id, string path, CancellationToken cancellationToken = default) =>
+        ExchangeAsync<object>(HttpMethod.Get, SocialRoutes.Attachment(id), null, FileTimeout, null, async (response, token) =>
+        {
+            await using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+            await response.Content.CopyToAsync(file, token);
+            return null;
+        }, cancellationToken);
 
     public Task<ApiResult<MessageInfo>> EditMessageAsync(long messageId, string content) =>
         SendAsync<MessageInfo>(HttpMethod.Patch, SocialRoutes.Message(messageId), new EditMessageRequest(content));
@@ -102,27 +134,42 @@ public sealed class PlusApi(PlusHttp plus, AuthClient auth)
 
     public Task<ApiResult<List<Guid>>> VoiceMembersAsync(Guid channelId) => SendAsync<List<Guid>>(HttpMethod.Get, SocialRoutes.ChannelVoice(channelId));
 
-    private async Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string route, object? body = null)
+    private static readonly TimeSpan ApiTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan FileTimeout = TimeSpan.FromMinutes(10);
+
+    private Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string route, object? body = null) =>
+        ExchangeAsync(method, route, body is null ? null : JsonContent.Create(body, body.GetType()), ApiTimeout, null, ReadJsonAsync<T>, CancellationToken.None);
+
+    private static async Task<T?> ReadJsonAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken) =>
+        response.StatusCode == HttpStatusCode.NoContent || typeof(T) == typeof(object)
+            ? default
+            : await response.Content.ReadFromJsonAsync<T>(cancellationToken);
+
+    private async Task<ApiResult<T>> ExchangeAsync<T>(
+        HttpMethod method,
+        string route,
+        HttpContent? content,
+        TimeSpan timeout,
+        Action<HttpRequestMessage>? configure,
+        Func<HttpResponseMessage, CancellationToken, Task<T?>> read,
+        CancellationToken cancellationToken)
     {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(timeout);
         try
         {
             if (await auth.GetAccessTokenAsync() is not { } token)
             {
+                content?.Dispose();
                 return new(default, "Sua sessão terminou. Entre de novo.", HttpStatusCode.Unauthorized);
             }
-            using var request = new HttpRequestMessage(method, route);
+            using var request = new HttpRequestMessage(method, route) { Content = content };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            if (body is not null)
-            {
-                request.Content = JsonContent.Create(body, body.GetType());
-            }
-            using var response = await plus.Client.SendAsync(request);
+            configure?.Invoke(request);
+            using var response = await plus.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             if (response.IsSuccessStatusCode)
             {
-                var value = response.StatusCode == HttpStatusCode.NoContent || typeof(T) == typeof(object)
-                    ? default
-                    : await response.Content.ReadFromJsonAsync<T>();
-                return new(value, null, response.StatusCode);
+                return new(await read(response, limit.Token), null, response.StatusCode);
             }
             var message = await AuthClient.ProblemTitleAsync(response, CancellationToken.None);
             return new(default, response.StatusCode switch
@@ -133,7 +180,11 @@ public sealed class PlusApi(PlusHttp plus, AuthClient auth)
                 _ => message ?? "O servidor recusou o pedido.",
             }, response.StatusCode);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new(default, "Cancelado.", HttpStatusCode.RequestTimeout);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException or IOException)
         {
             return new(default, "Sem conexão com o servidor.", HttpStatusCode.ServiceUnavailable);
         }

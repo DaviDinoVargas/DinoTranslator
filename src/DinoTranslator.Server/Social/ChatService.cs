@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using DinoTranslator.Server.Auth;
 using DinoTranslator.Server.Data;
+using DinoTranslator.Server.Files;
 using DinoTranslator.Server.Realtime;
 using DinoTranslator.Shared.Social;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,7 @@ namespace DinoTranslator.Server.Social;
 /// Guarda o texto como foi escrito e o idioma de quem escreveu; a tradução acontece no app de
 /// cada leitor.
 /// </summary>
-public sealed partial class ChatService(AppDbContext db, SocialAccess access, Notifier notifier, HybridCache cache, TimeProvider time)
+public sealed partial class ChatService(AppDbContext db, SocialAccess access, Notifier notifier, HybridCache cache, TimeProvider time, AttachmentStore files)
 {
     private const int MaxMentions = 20;
     private const int QuoteLength = 200;
@@ -50,13 +51,28 @@ public sealed partial class ChatService(AppDbContext db, SocialAccess access, No
         {
             return Problem.Invalid("Canal de voz não tem mensagens.");
         }
-        if (Text.CleanMessage(request?.Content) is not { } content)
+        var attachmentIds = request?.Attachments?.Distinct().ToList() ?? [];
+        if (attachmentIds.Count > AttachmentLimits.MaxPerMessage)
+        {
+            return Problem.Invalid($"No máximo {AttachmentLimits.MaxPerMessage} anexos por mensagem.");
+        }
+        // Com anexo, o texto é opcional; sem, precisa ter algo.
+        var content = Text.CleanMessage(request?.Content);
+        if (content is null && (attachmentIds.Count == 0 || !string.IsNullOrWhiteSpace(request?.Content)))
         {
             return Problem.Invalid($"A mensagem precisa ter de 1 a {SocialLimits.MaxMessageLength} caracteres.");
         }
         if (channel.IsDirect && await access.BlockedAsync(userId, channel.OtherDirectUser(userId)!.Value, cancellationToken))
         {
             return Problem.Forbidden("Não é possível mandar mensagem para esta pessoa.");
+        }
+        // Só envios da própria pessoa, para este canal e ainda sem mensagem.
+        var attachments = attachmentIds.Count == 0 ? [] : await db.Attachments
+            .Where(a => attachmentIds.Contains(a.Id) && a.OwnerId == userId && a.ChannelId == channelId && a.MessageId == null)
+            .ToListAsync(cancellationToken);
+        if (attachments.Count != attachmentIds.Count)
+        {
+            return Problem.Invalid("Algum anexo não existe ou já foi usado.");
         }
         if (request!.ReplyToId is { } replyTo && !await db.Messages.AnyAsync(m => m.Id == replyTo && m.ChannelId == channelId, cancellationToken))
         {
@@ -68,12 +84,16 @@ public sealed partial class ChatService(AppDbContext db, SocialAccess access, No
         {
             ChannelId = channelId,
             AuthorId = userId,
-            Content = content,
+            Content = content ?? string.Empty,
             Language = author.Language,
             CreatedAtUtc = time.GetUtcNow().UtcDateTime,
-            ReplyToId = request.ReplyToId,
+            ReplyToId = request!.ReplyToId,
         };
         db.Messages.Add(message);
+        foreach (var attachment in attachments)
+        {
+            attachment.Message = message;
+        }
         await db.SaveChangesAsync(cancellationToken);
         await SaveMentionsAsync(message, channel, cancellationToken);
         await db.Channels.Where(c => c.Id == channelId && c.LastMessageId < message.Id)
@@ -127,6 +147,16 @@ public sealed partial class ChatService(AppDbContext db, SocialAccess access, No
         await db.SaveChangesAsync(cancellationToken);
         await db.MessageReactions.Where(r => r.MessageId == messageId).ExecuteDeleteAsync(cancellationToken);
         await db.MessageMentions.Where(m => m.MessageId == messageId).ExecuteDeleteAsync(cancellationToken);
+        // Os anexos somem de vez e liberam a cota de quem enviou.
+        var attachmentIds = await db.Attachments.Where(a => a.MessageId == messageId).Select(a => a.Id).ToListAsync(cancellationToken);
+        if (attachmentIds.Count > 0)
+        {
+            await db.Attachments.Where(a => a.MessageId == messageId).ExecuteDeleteAsync(cancellationToken);
+            foreach (var id in attachmentIds)
+            {
+                files.Delete(id);
+            }
+        }
         await notifier.MessageDeletedAsync(readable.Channel, messageId);
         return Outcome<Done>.Ok(Done.Value);
     }
@@ -278,6 +308,7 @@ public sealed partial class ChatService(AppDbContext db, SocialAccess access, No
     {
         var ids = rows.Select(r => r.Id).ToList();
         var reactions = await ReactionsAsync(ids, cancellationToken);
+        var attachments = await AttachmentService.ForMessagesAsync(db, ids, cancellationToken);
         var mentions = (await db.MessageMentions.AsNoTracking().Where(m => ids.Contains(m.MessageId)).ToListAsync(cancellationToken))
             .GroupBy(m => m.MessageId).ToDictionary(g => g.Key, g => (IReadOnlyList<Guid>)[.. g.Select(m => m.UserId)]);
         var replyIds = rows.Where(r => r.ReplyToId is not null).Select(r => r.ReplyToId!.Value).Distinct().ToList();
@@ -303,7 +334,8 @@ public sealed partial class ChatService(AppDbContext db, SocialAccess access, No
                 deleted ? [] : reactions.GetValueOrDefault(m.Id) ?? [],
                 mentions.GetValueOrDefault(m.Id) ?? [],
                 !deleted && m.PinnedAtUtc is not null,
-                quote);
+                quote,
+                deleted ? [] : attachments.GetValueOrDefault(m.Id) ?? []);
         })];
     }
 
