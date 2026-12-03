@@ -1,0 +1,176 @@
+@page "/configuracoes/foto"
+@implements IAsyncDisposable
+@inject DinoTranslator.Desktop.Services.Plus.PlusState Plus
+@inject NavigationManager Navigation
+@inject IJSRuntime Js
+
+@* A foto da conta (versão paga): uma foto recortada no círculo ou um desenho gerado. O recorte
+   acontece aqui no computador; só o resultado (256×256, sem metadados) vai para o servidor. *@
+<main class="handshake">
+  <section class="handshake__panel">
+    <div class="handshake__top">
+      <span class="setting-row__icon setting-row__icon--indigo"><Icon Name="pessoa" /></span>
+      <p class="handshake__kicker">Configurações</p>
+    </div>
+    <h1 class="handshake__step">Sua foto</h1>
+    <p class="handshake__hint">Aparece no chat, nos grupos e nas conversas, para quem está com você.</p>
+
+    @if (!Plus.Plus || Plus.Me is not { } me)
+    {
+      <p class="chat__note"><Icon Name="info" />A foto faz parte da conta Plus. Entre na sua conta Plus para escolher.</p>
+      <button type="button" class="button" @onclick="@(() => Navigation.NavigateTo("/plus"))">Abrir a conta Plus</button>
+    }
+    else
+    {
+      <div class="avatar-editor">
+        <div class="avatar-editor__frame @(_editing ? "avatar-editor__frame--on" : "")" @ref="_frame" aria-label="Recorte da foto">
+          @if (!_editing)
+          {
+            <Avatar Name="@me.DisplayName" Mine="true" Photo="@Plus.Photo(me.Id)" Class="avatar-editor__current" />
+          }
+        </div>
+        @if (_editing && _photo)
+        {
+          <label class="avatar-editor__zoom">
+            <span>Aproximar</span>
+            <input type="range" min="1" max="4" step="0.01" value="1" aria-label="Aproximar a foto" @oninput="ZoomAsync" />
+          </label>
+          <p class="avatar-editor__hint">Arraste a foto para escolher o que fica no círculo.</p>
+        }
+      </div>
+
+      <div class="avatar-editor__actions">
+        <label class="button button--quiet">
+          <Icon Name="pasta" />Escolher foto…
+          <input type="file" class="avatar-editor__file" accept="image/jpeg,image/png,image/webp" @ref="_file" @onchange="OpenAsync" aria-label="Escolher foto" />
+        </label>
+        <button type="button" class="button button--quiet" @onclick="GenerateAsync"><Icon Name="repetir" />@(_editing && !_photo ? "Gerar outro" : "Gerar desenho")</button>
+        @if (_editing)
+        {
+          <button type="button" class="button button--primary" disabled="@_saving" @onclick="SaveAsync"><Icon Name="ok" />Salvar</button>
+          <button type="button" class="button button--quiet" @onclick="CancelAsync">Cancelar</button>
+        }
+        else if (Plus.Photo(me.Id) is not null)
+        {
+          <button type="button" class="button button--quiet" disabled="@_saving" @onclick="RemoveAsync"><Icon Name="lixeira" />Tirar a foto</button>
+        }
+      </div>
+    }
+
+    @if (_error is not null)
+    {
+      <p class="login__error" role="alert"><Icon Name="alerta" />@_error</p>
+    }
+    @if (_notice is not null)
+    {
+      <p class="chat__notice" role="status"><Icon Name="ok" />@_notice</p>
+    }
+
+    <button type="button" class="button button--quiet handshake__cancel" @onclick="@(() => Navigation.NavigateTo("/plus"))"><Icon Name="voltar" />Voltar</button>
+  </section>
+</main>
+
+@code {
+    private ElementReference _frame;
+    private ElementReference _file;
+    private bool _attached;
+    private bool _editing;
+    private bool _photo;
+    private bool _saving;
+    private string? _error;
+    private string? _notice;
+
+    protected override void OnInitialized() => Plus.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task AttachAsync()
+    {
+        if (!_attached)
+        {
+            await Js.InvokeVoidAsync("dinoAvatar.attach", _frame);
+            _attached = true;
+        }
+    }
+
+    private async Task OpenAsync()
+    {
+        _error = null;
+        _notice = null;
+        // Abre o modo de edição antes, para o círculo vazio estar na página.
+        _editing = true;
+        StateHasChanged();
+        await AttachAsync();
+        if (await Js.InvokeAsync<bool>("dinoAvatar.open", _file))
+        {
+            _photo = true;
+        }
+        else
+        {
+            _error = "Não foi possível abrir essa imagem. Use uma foto JPEG, PNG ou WebP.";
+            _editing = false;
+        }
+    }
+
+    private Task ZoomAsync(ChangeEventArgs e) => Js.InvokeVoidAsync("dinoAvatar.zoom", e.Value?.ToString()).AsTask();
+
+    private async Task GenerateAsync()
+    {
+        _error = null;
+        _notice = null;
+        _editing = true;
+        _photo = false;
+        StateHasChanged();
+        await AttachAsync();
+        await Js.InvokeVoidAsync("dinoAvatar.generate", Random.Shared.Next(), Avatar.Initials(Plus.Me?.DisplayName));
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        var jpeg = await Js.InvokeAsync<byte[]?>("dinoAvatar.export");
+        _error = jpeg is null ? "Escolha uma foto ou gere um desenho." : await Plus.SetAvatarAsync(jpeg);
+        _saving = false;
+        if (_error is null)
+        {
+            await StopEditingAsync();
+            _notice = "Foto salva.";
+        }
+    }
+
+    private async Task RemoveAsync()
+    {
+        _saving = true;
+        _error = await Plus.RemoveAvatarAsync();
+        _saving = false;
+        _notice = _error is null ? "Foto tirada: aparecem as suas iniciais." : null;
+    }
+
+    private Task CancelAsync() => StopEditingAsync();
+
+    private async Task StopEditingAsync()
+    {
+        _editing = false;
+        _photo = false;
+        if (_attached)
+        {
+            await Js.InvokeVoidAsync("dinoAvatar.detach");
+            _attached = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Plus.Changed -= OnChanged;
+        if (_attached)
+        {
+            try
+            {
+                await Js.InvokeVoidAsync("dinoAvatar.detach");
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+}

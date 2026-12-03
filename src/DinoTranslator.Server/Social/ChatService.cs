@@ -18,6 +18,9 @@ public sealed partial class ChatService(AppDbContext db, SocialAccess access, No
 {
     private const int MaxMentions = 20;
     private const int QuoteLength = 200;
+    /// <summary>Cache curto do autor (nome, idioma, foto); quem muda a foto limpa.</summary>
+    public static string AuthorKey(Guid userId) => $"autor:{userId:N}";
+
     private static readonly HybridCacheEntryOptions AuthorEntry = new() { Expiration = TimeSpan.FromMinutes(5), LocalCacheExpiration = TimeSpan.FromMinutes(1) };
 
     [GeneratedRegex(@"(?<![\w.@])@([a-zA-Z0-9._-]{3,32})")]
@@ -352,9 +355,9 @@ public sealed partial class ChatService(AppDbContext db, SocialAccess access, No
     private static string Shorten(string content) => content.Length <= QuoteLength ? content : content[..QuoteLength] + "…";
 
     private async Task<UserSummary> AuthorAsync(Guid userId, CancellationToken cancellationToken) =>
-        await cache.GetOrCreateAsync($"autor:{userId:N}", async token =>
+        await cache.GetOrCreateAsync(AuthorKey(userId), async token =>
             await db.Users.AsNoTracking().Where(u => u.Id == userId)
-                .Select(u => new UserSummary(u.Id, u.UserName, u.DisplayName, u.Language))
+                .Select(u => new UserSummary(u.Id, u.UserName, u.DisplayName, u.Language, u.AvatarId))
                 .SingleAsync(token),
             AuthorEntry, cancellationToken: cancellationToken);
 }

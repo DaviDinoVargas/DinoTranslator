@@ -37,7 +37,8 @@ public sealed record UserProfile(
     string Language,
     Gender Gender,
     AccountPlan Plan = AccountPlan.Free,
-    DateTimeOffset? PlanExpiresAt = null);
+    DateTimeOffset? PlanExpiresAt = null,
+    Guid? Avatar = null);
 
 public sealed record TokenResponse(
     string AccessToken,

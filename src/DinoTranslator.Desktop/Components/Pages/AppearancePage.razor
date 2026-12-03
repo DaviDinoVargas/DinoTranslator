@@ -26,6 +26,15 @@
       <button type="button" class="button" @onclick="@(() => Navigation.NavigateTo("/plus"))">Abrir a conta Plus</button>
     }
 
+    @if (Plus.Plus && Plus.Me is { } me)
+    {
+      <div class="appearance__photo">
+        <Avatar Name="@me.DisplayName" Mine="true" Photo="@Plus.Photo(me.Id)" Class="avatar--large" />
+        <span>Sua foto aparece no chat e nos grupos.</span>
+        <button type="button" class="button button--quiet button--small" @onclick="@(() => Navigation.NavigateTo("/configuracoes/foto"))">Trocar a foto</button>
+      </div>
+    }
+
     <div class="themes" role="radiogroup" aria-label="Tema">
       @foreach (var theme in Themes.All)
       {

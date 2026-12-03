@@ -64,6 +64,21 @@ public sealed class PlusApi(PlusHttp plus, AuthClient auth)
             ReadJsonAsync<AttachmentInfo>, cancellationToken);
     }
 
+    /// <summary>Foto da conta já recortada (JPEG 256×256).</summary>
+    public Task<ApiResult<UserSummary>> SetAvatarAsync(byte[] jpeg)
+    {
+        var body = new ByteArrayContent(jpeg);
+        body.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        return ExchangeAsync(HttpMethod.Put, SocialRoutes.MyAvatar, body, ApiTimeout, null, ReadJsonAsync<UserSummary>, CancellationToken.None);
+    }
+
+    public Task<ApiResult<UserSummary>> RemoveAvatarAsync() => SendAsync<UserSummary>(HttpMethod.Delete, SocialRoutes.MyAvatar);
+
+    public Task<ApiResult<AttachmentData>> AvatarAsync(Guid avatarId) =>
+        ExchangeAsync(HttpMethod.Get, SocialRoutes.Avatar(avatarId), null, ApiTimeout, null, async (response, token) =>
+            new AttachmentData(await response.Content.ReadAsByteArrayAsync(token), response.Content.Headers.ContentType?.MediaType ?? "image/jpeg"),
+            CancellationToken.None);
+
     public Task<ApiResult<object>> DiscardAttachmentAsync(Guid id) => SendAsync<object>(HttpMethod.Delete, SocialRoutes.Attachment(id));
 
     public Task<ApiResult<AttachmentData>> DownloadAsync(Guid id, CancellationToken cancellationToken = default) =>

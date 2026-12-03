@@ -37,6 +37,8 @@ public static class SocialRoutes
     public static string ChannelAttachments(Guid id) => $"/api/canais/{id}/anexos";
     public static string Attachment(Guid id) => $"/api/anexos/{id}";
     public const string Storage = "/api/eu/anexos";
+    public const string MyAvatar = "/api/eu/avatar";
+    public static string Avatar(Guid avatarId) => $"/api/avatares/{avatarId}";
 }
 
 /// <summary>Limites que o servidor aplica (o app usa os mesmos para avisar antes).</summary>
@@ -86,7 +88,8 @@ public enum FriendState
     Outgoing = 2,
 }
 
-public sealed record UserSummary(Guid Id, string UserName, string DisplayName, string Language);
+/// <param name="Avatar">A foto da conta (muda a cada troca); null = iniciais.</param>
+public sealed record UserSummary(Guid Id, string UserName, string DisplayName, string Language, Guid? Avatar = null);
 
 public sealed record GroupSummary(Guid Id, string Name, GroupRole MyRole, int Members);
 
@@ -190,6 +193,9 @@ public interface IAppClient
 
     /// <summary>A conta leu a conversa até esta mensagem (num dos aparelhos dela).</summary>
     Task ReadChanged(Guid channelId, long lastReadId);
+
+    /// <summary>Alguém dos grupos ou amigos (ou a própria conta) trocou a foto.</summary>
+    Task AvatarChanged(Guid userId, Guid? avatar);
 }
 
 /// <summary>As preferências guardadas no servidor; null se a conta ainda não guardou nenhuma.</summary>

@@ -46,6 +46,22 @@ public sealed class AttachmentsTests
         Assert.False(AttachmentResources.TryParse(AttachmentResources.Origin + id.ToString("D"), out _));
     }
 
+    [Fact]
+    public void Foto_da_conta_tem_endereco_proprio()
+    {
+        var id = Guid.NewGuid();
+
+        Assert.True(AttachmentResources.TryParse(AttachmentResources.AvatarUrl(id), out var parsed, out var avatar));
+        Assert.Equal(id, parsed);
+        Assert.True(avatar);
+        Assert.True(AttachmentResources.TryParse(AttachmentResources.Url(id), out _, out avatar));
+        Assert.False(avatar);
+        // A foto não passa por anexo (e vice-versa): cada uma vai para a rota certa do servidor.
+        Assert.False(AttachmentResources.TryParse(AttachmentResources.AvatarUrl(id), out _));
+        Assert.False(AttachmentResources.TryParse(AttachmentResources.AvatarUrl(id) + "/x", out _, out _));
+        Assert.False(AttachmentResources.TryParse(AttachmentResources.Origin + "avatar/../" + id.ToString("N"), out _, out _));
+    }
+
     private static byte[] Photo(int width, int height, ushort orientation, string camera)
     {
         var pixels = new byte[width * height * 3];

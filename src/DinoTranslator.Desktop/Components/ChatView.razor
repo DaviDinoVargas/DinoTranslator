@@ -107,7 +107,7 @@
         @foreach (var result in _results)
         {
           <li class="chat-message chat-message--result">
-            <Avatar Name="@result.Message.Author.DisplayName" Class="avatar--small" />
+            <Avatar Name="@result.Message.Author.DisplayName" Photo="@State.Photo(result.Message.Author)" Class="avatar--small" />
             <div class="chat-message__body">
               <p class="chat-message__meta"><span class="chat-message__author">@result.Message.Author.DisplayName</span> <span>@result.ChannelName</span>
                 <time>@result.Message.CreatedAt.ToLocalTime().ToString("dd/MM HH:mm")</time></p>
@@ -129,7 +129,7 @@
         @foreach (var pinned in _pins)
         {
           <li class="chat-message chat-message--result">
-            <Avatar Name="@pinned.Author.DisplayName" Class="avatar--small" />
+            <Avatar Name="@pinned.Author.DisplayName" Photo="@State.Photo(pinned.Author)" Class="avatar--small" />
             <div class="chat-message__body">
               <p class="chat-message__meta"><span class="chat-message__author">@pinned.Author.DisplayName</span> <time>@pinned.CreatedAt.ToLocalTime().ToString("dd/MM HH:mm")</time></p>
               <p class="chat-message__text">@TextFor(pinned)</p>
@@ -156,7 +156,7 @@
           <input type="checkbox" class="chat-message__check" checked="@_selected.Contains(message.Id)" disabled="@message.Deleted"
                  aria-label="@($"Marcar a mensagem de {message.Author.DisplayName}")" @onchange="() => ToggleSelected(message)" />
         }
-        <Avatar Name="@message.Author.DisplayName" Mine="mine" Class="avatar--small" />
+        <Avatar Name="@message.Author.DisplayName" Mine="mine" Photo="@State.Photo(message.Author)" Class="avatar--small" />
         <div class="chat-message__body">
           @if (message.Reply is { } quote)
           {

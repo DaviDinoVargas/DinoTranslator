@@ -84,7 +84,17 @@ public sealed class Notifier(IHubContext<AppHub, IAppClient> hub, IPresenceStore
     }
 
     /// <summary>Online/offline para os grupos e os amigos da pessoa.</summary>
-    public async Task PresenceAsync(Guid userId, bool online)
+    public Task PresenceAsync(Guid userId, bool online) =>
+        ToContactsAsync(userId, client => client.PresenceChanged(userId, online), "presença");
+
+    /// <summary>Foto nova: os grupos, os amigos e os outros aparelhos da própria conta.</summary>
+    public async Task AvatarChangedAsync(Guid userId, Guid? avatar)
+    {
+        await hub.Clients.User(userId.ToString()).AvatarChanged(userId, avatar);
+        await ToContactsAsync(userId, client => client.AvatarChanged(userId, avatar), "foto");
+    }
+
+    private async Task ToContactsAsync(Guid userId, Func<IAppClient, Task> send, string what)
     {
         try
         {
@@ -97,16 +107,16 @@ public sealed class Notifier(IHubContext<AppHub, IAppClient> hub, IPresenceStore
                 .ToListAsync();
             if (groups.Count > 0)
             {
-                await hub.Clients.Groups(groups.Select(GroupName)).PresenceChanged(userId, online);
+                await send(hub.Clients.Groups(groups.Select(GroupName)));
             }
             if (friends.Count > 0)
             {
-                await hub.Clients.Users(friends.Select(f => f.ToString())).PresenceChanged(userId, online);
+                await send(hub.Clients.Users(friends.Select(f => f.ToString())));
             }
         }
         catch (Exception ex) when (ex is DbUpdateException or InvalidOperationException or OperationCanceledException)
         {
-            logger.LogWarning(ex, "Aviso de presença não enviado.");
+            logger.LogWarning(ex, "Aviso de {O que} não enviado.", what);
         }
     }
 

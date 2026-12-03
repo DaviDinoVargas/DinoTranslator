@@ -15,6 +15,7 @@ public static class FilesSetup
         services.AddSingleton(options);
         services.AddSingleton<AttachmentStore>();
         services.AddScoped<AttachmentService>();
+        services.AddScoped<AvatarService>();
         services.AddHostedService<AttachmentJanitor>();
         return services;
     }
@@ -53,6 +54,28 @@ public static class FilesSetup
             http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
             http.Response.Headers.CacheControl = "private, max-age=604800, immutable";
             return Results.Stream(file.Content, file.ContentType, file.FileName, file.CreatedAt, new EntityTagHeaderValue($"\"{id:N}\""), enableRangeProcessing: true);
+        });
+        // Foto da conta: o app manda já recortada e pequena; quem conhece o id (vem nos resumos de
+        // quem divide grupo, amizade ou conversa) vê.
+        api.MapPut(SocialRoutes.MyAvatar, async (HttpContext http, ClaimsPrincipal user, AvatarService avatars, CancellationToken ct) =>
+        {
+            if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+            {
+                limit.MaxRequestBodySize = AvatarLimits.MaxBytes + 1;
+            }
+            return (await avatars.SetAsync(Me(user), http.Request.Body, ct)).ToResult();
+        }).RequireRateLimiting(SocialSetup.ActionRateLimit);
+        api.MapDelete(SocialRoutes.MyAvatar, async (ClaimsPrincipal user, AvatarService avatars, CancellationToken ct) =>
+            (await avatars.RemoveAsync(Me(user), ct)).ToResult()).RequireRateLimiting(SocialSetup.ActionRateLimit);
+        api.MapGet("/api/avatares/{avatarId:guid}", (Guid avatarId, HttpContext http, AvatarService avatars) =>
+        {
+            if (avatars.Open(avatarId) is not { } photo)
+            {
+                return Results.NotFound();
+            }
+            http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+            http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+            return Results.Stream(photo.Content, photo.ContentType);
         });
         return app;
     }

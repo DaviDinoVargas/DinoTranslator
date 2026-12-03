@@ -79,6 +79,7 @@ O app tem dois modos de conexão. O **modo código** (padrão) não usa servidor
 - Variáveis de desenvolvimento (`DINOTRANSLATOR_DATA`, `DINOTRANSLATOR_MODE`, `DINOTRANSLATOR_SERVER`, `DINOTRANSLATOR_RENDEZVOUS`) só existem no build Debug.
 - Texto vindo do outro usuário é sempre renderizado como texto.
 - Anexos do chat chegam à página por um endereço só do app (`https://anexos.invalid/<id>`, que não existe na internet): o C# baixa com o token da sessão e responde direto, então o token nunca aparece em URL e a página não fala com o servidor. A CSP libera esse endereço só para imagens e áudio. Arquivos comuns só podem ser salvos (nunca abertos pelo app) e ganham a marca de "baixado da internet", para o Windows avisar antes de abrir um programa ou documento com macros. Antes de enviar, fotos JPEG e PNG são gravadas de novo sem metadados (GPS, modelo do celular, data) e com no máximo 2560 px.
+- A foto da conta é recortada no próprio app: o canvas grava só os pixels (256×256 em JPEG), então nada dos metadados da foto original vai para o servidor, e a foto escolhida não sai do computador até a pessoa salvar. Ela chega à página pelo mesmo endereço só do app (`https://anexos.invalid/avatar/<id>`).
 
 ### 4.2 Repositório e distribuição
 
@@ -123,6 +124,7 @@ Controles do servidor da versão paga (contas, grupos, chat e chamadas em grupo)
 - Conversas lidas: a marca só avança, não passa da última mensagem e exige poder ler a conversa (quem saiu do grupo não marca nem vê as do grupo). A lista volta só as conversas que a conta lê hoje. Limite próprio de 120 marcações por minuto por conta; o app junta as marcações antes de mandar.
 - Anexos (fotos, áudios e arquivos): só quem pode mandar mensagem no canal envia, e só quem pode ler o canal baixa; antes de virar mensagem, só quem enviou vê o arquivo. Cada mensagem usa só anexos da própria pessoa, do mesmo canal e ainda não usados (até 10). O tipo vem dos primeiros bytes do arquivo (JPEG, PNG, GIF, WebP e alguns áudios); o resto, inclusive SVG e HTML, é arquivo comum. O download sempre sai como anexo (`Content-Disposition: attachment`), com `nosniff` e CSP `sandbox`. O nome é limpo (sem pastas, caracteres de controle nem de direção do texto, que disfarçam extensões) e o arquivo no disco tem só o id como nome.
 - Cota por conta (Plus 2 GB, Pro 20 GB) e tamanho por arquivo (25 MB e 100 MB): o limite do corpo sobe só na rota de envio e o servidor conta os bytes enquanto grava, parando no limite. Apagar a mensagem apaga os arquivos; envios não usados somem em um dia e uma limpeza de hora em hora tira arquivos sem registro (de canal, grupo ou conta apagados).
+- Foto da conta: só a própria pessoa troca, com até 256 KB, e só JPEG, PNG ou WebP pelos primeiros bytes (GIF e qualquer outro tipo são recusados). Cada troca ganha um id novo e aleatório, então o endereço antigo deixa de existir e o cache do app não mostra foto velha; a anterior é apagada na hora e a limpeza de hora em hora apaga as que ninguém usa. Só contas pagas logadas veem fotos, e a resposta sai com `nosniff` e CSP `sandbox`.
 
 ### 5.3 Chamada 1:1 pela conta
 

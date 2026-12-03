@@ -101,7 +101,7 @@ else
             </button>
             @foreach (var userId in inside)
             {
-              <span class="channel__voice-user"><Avatar Name="@(Name(userId))" Class="avatar--tiny" />@Name(userId)</span>
+              <span class="channel__voice-user"><Avatar Name="@(Name(userId))" Photo="@State.Photo(userId)" Class="avatar--tiny" />@Name(userId)</span>
             }
           }
         </div>
@@ -122,7 +122,7 @@ else
             @foreach (var request in State.Friends.Where(f => f.State == FriendState.Incoming))
             {
               <div class="person">
-                <Avatar Name="@request.User.DisplayName" Class="avatar--small" />
+                <Avatar Name="@request.User.DisplayName" Photo="@State.Photo(request.User)" Class="avatar--small" />
                 <span class="person__name">@request.User.DisplayName<span class="person__user">@request.User.UserName</span></span>
                 <button type="button" class="icon-button icon-button--ok" title="Aceitar" aria-label="@($"Aceitar {request.User.DisplayName}")" @onclick="() => AcceptAsync(request)"><Icon Name="ok" /></button>
                 <button type="button" class="icon-button" title="Recusar" aria-label="@($"Recusar {request.User.DisplayName}")" @onclick="() => State.RemoveFriendAsync(request.User.Id)"><Icon Name="fechar" /></button>
@@ -138,7 +138,7 @@ else
           {
             <button type="button" class="person person--button @(State.SelectedChannel == direct.Channel.Id ? "person--on" : "") @(State.Unread(direct.Channel) ? "person--unread" : "")"
                     @onclick="() => State.SelectChannelAsync(direct.Channel.Id)">
-              <Avatar Name="@direct.Other.DisplayName" Class="avatar--small" />
+              <Avatar Name="@direct.Other.DisplayName" Photo="@State.Photo(direct.Other)" Class="avatar--small" />
               <span class="presence @(State.IsOnline(direct.Other.Id) ? "presence--on" : "")" aria-label="@(State.IsOnline(direct.Other.Id) ? "online" : "offline")"></span>
               <span class="person__name">@direct.Other.DisplayName<span class="person__user">@LanguageName(direct.Other.Language)</span></span>
             </button>
@@ -147,7 +147,7 @@ else
           @foreach (var friend in State.Friends.Where(f => f.State == FriendState.Friends))
           {
             <div class="person">
-              <Avatar Name="@friend.User.DisplayName" Class="avatar--small" />
+              <Avatar Name="@friend.User.DisplayName" Photo="@State.Photo(friend.User)" Class="avatar--small" />
               <span class="presence @(State.IsOnline(friend.User.Id) ? "presence--on" : "")"></span>
               <span class="person__name">@friend.User.DisplayName<span class="person__user">@friend.User.UserName</span></span>
               <button type="button" class="icon-button" title="Conversar" aria-label="@($"Conversar com {friend.User.DisplayName}")" @onclick="() => State.OpenDirectAsync(friend.User.Id)"><Icon Name="conversa" /></button>
@@ -156,7 +156,7 @@ else
           @foreach (var pending in State.Friends.Where(f => f.State == FriendState.Outgoing))
           {
             <div class="person person--pending">
-              <Avatar Name="@pending.User.DisplayName" Class="avatar--small" />
+              <Avatar Name="@pending.User.DisplayName" Photo="@State.Photo(pending.User)" Class="avatar--small" />
               <span class="person__name">@pending.User.DisplayName<span class="person__user">pedido enviado</span></span>
               <button type="button" class="icon-button" title="Cancelar pedido" aria-label="Cancelar pedido" @onclick="() => State.RemoveFriendAsync(pending.User.Id)"><Icon Name="fechar" /></button>
             </div>
@@ -164,7 +164,9 @@ else
         </div>
       }
       <footer class="plus__me">
-        <Avatar Name="@me.DisplayName" Mine="true" Class="avatar--small" />
+        <button type="button" class="plus__me-photo" title="Sua foto" aria-label="Trocar a sua foto" @onclick="@(() => Navigation.NavigateTo("/configuracoes/foto"))">
+          <Avatar Name="@me.DisplayName" Mine="true" Photo="@State.Photo(me.Id)" Class="avatar--small" />
+        </button>
         <span class="person__name">@me.DisplayName<span class="person__user">@me.UserName · @(State.Pro ? "Pro" : "Plus")</span></span>
         <button type="button" class="icon-button" title="Glossário pessoal" aria-label="Glossário pessoal" @onclick="() => Open(Dialog.Glossary)"><Icon Name="traducao" /></button>
         <button type="button" class="icon-button" title="Câmera, áudio e ruído" aria-label="Câmera, áudio e ruído" @onclick="@(() => Navigation.NavigateTo("/configuracoes/dispositivos"))"><Icon Name="fone" /></button>
@@ -222,7 +224,7 @@ else
           @foreach (var member in list)
           {
             <div class="person @(online ? "" : "person--offline")">
-              <Avatar Name="@member.User.DisplayName" Class="avatar--small" />
+              <Avatar Name="@member.User.DisplayName" Photo="@State.Photo(member.User)" Class="avatar--small" />
               <span class="presence @(online ? "presence--on" : "")"></span>
               <span class="person__name">@member.User.DisplayName<span class="person__user">@RoleName(member.Role) · @LanguageName(member.User.Language)</span></span>
               @if (member.User.Id != me.Id)

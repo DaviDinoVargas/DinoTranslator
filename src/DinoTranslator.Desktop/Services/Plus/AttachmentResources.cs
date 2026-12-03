@@ -28,15 +28,25 @@ public sealed class AttachmentResources
         state.SessionEnded += Clear;
     }
 
+    private const string AvatarPrefix = Origin + "avatar/";
+
     public static string Url(Guid id) => Origin + id.ToString("N");
 
+    /// <summary>Foto de conta (o id muda a cada troca, então pode ficar guardada).</summary>
+    public static string AvatarUrl(Guid avatarId) => AvatarPrefix + avatarId.ToString("N");
+
     /// <summary>O id do anexo, só para endereços exatamente no formato que o app gera.</summary>
-    public static bool TryParse(string uri, out Guid id)
+    public static bool TryParse(string uri, out Guid id) => TryParse(uri, out id, out var avatar) && !avatar;
+
+    /// <summary>O id e se é foto de conta, só para endereços exatamente no formato que o app gera.</summary>
+    public static bool TryParse(string uri, out Guid id, out bool avatar)
     {
         id = Guid.Empty;
-        return uri.StartsWith(Origin, StringComparison.Ordinal)
-            && uri.Length == Origin.Length + 32
-            && Guid.TryParseExact(uri.AsSpan(Origin.Length), "N", out id);
+        avatar = uri.StartsWith(AvatarPrefix, StringComparison.Ordinal);
+        var prefix = avatar ? AvatarPrefix : Origin;
+        return uri.StartsWith(prefix, StringComparison.Ordinal)
+            && uri.Length == prefix.Length + 32
+            && Guid.TryParseExact(uri.AsSpan(prefix.Length), "N", out id);
     }
 
     public void Attach(CoreWebView2 core)
@@ -48,7 +58,7 @@ public sealed class AttachmentResources
             {
                 return;
             }
-            if (e.Request.Method != "GET" || !TryParse(e.Request.Uri, out var id))
+            if (e.Request.Method != "GET" || !TryParse(e.Request.Uri, out var id, out var avatar))
             {
                 e.Response = core.Environment.CreateWebResourceResponse(null, 404, "Not Found", string.Empty);
                 return;
@@ -57,7 +67,7 @@ public sealed class AttachmentResources
             var deferral = e.GetDeferral();
             try
             {
-                var data = await GetAsync(id);
+                var data = await GetAsync(id, avatar);
                 e.Response = data is null
                     ? core.Environment.CreateWebResourceResponse(null, 404, "Not Found", string.Empty)
                     : core.Environment.CreateWebResourceResponse(new MemoryStream(data.Content, writable: false), 200, "OK",
@@ -75,7 +85,7 @@ public sealed class AttachmentResources
         };
     }
 
-    public async Task<AttachmentData?> GetAsync(Guid id)
+    public async Task<AttachmentData?> GetAsync(Guid id, bool avatar = false)
     {
         lock (_lock)
         {
@@ -89,7 +99,7 @@ public sealed class AttachmentResources
                 }
             }
         }
-        var result = await _api.DownloadAsync(id);
+        var result = avatar ? await _api.AvatarAsync(id) : await _api.DownloadAsync(id);
         if (result.Value is not { } data)
         {
             return null;

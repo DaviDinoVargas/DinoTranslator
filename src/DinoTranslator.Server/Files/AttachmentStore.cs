@@ -36,6 +36,9 @@ public sealed class AttachmentStore
         return System.IO.Path.Combine(Root, name[..2], name);
     }
 
+    /// <summary>Fotos de conta, numa pasta à parte (a limpeza dos anexos não passa por ela).</summary>
+    public string AvatarPath(Guid avatarId) => System.IO.Path.Combine(Root, "avatares", avatarId.ToString("N"));
+
     public (string Path, FileStream Stream) CreateTemp()
     {
         var path = System.IO.Path.Combine(Root, Guid.NewGuid().ToString("N") + TempSuffix);
@@ -75,6 +78,15 @@ public sealed class AttachmentStore
         }
     }
 
+    /// <summary>Fotos de conta mais antigas que o limite (id e caminho).</summary>
+    public List<(Guid Id, string Path)> AvatarsOlderThan(DateTime limitUtc)
+    {
+        var folder = new DirectoryInfo(System.IO.Path.Combine(Root, "avatares"));
+        return !folder.Exists ? [] : [.. folder.EnumerateFiles()
+            .Where(f => f.LastWriteTimeUtc < limitUtc && Guid.TryParseExact(f.Name, "N", out _))
+            .Select(f => (Guid.ParseExact(f.Name, "N"), f.FullName))];
+    }
+
     /// <summary>Arquivos guardados (id e data) e temporários largados, mais antigos que o limite.</summary>
     public (List<(Guid Id, string Path)> Stored, List<string> Abandoned) OlderThan(DateTime limitUtc)
     {
@@ -82,6 +94,10 @@ public sealed class AttachmentStore
         var abandoned = new List<string>();
         foreach (var file in new DirectoryInfo(Root).EnumerateFiles("*", SearchOption.AllDirectories))
         {
+            if (file.Directory?.Name == "avatares")
+            {
+                continue;
+            }
             if (file.LastWriteTimeUtc >= limitUtc)
             {
                 continue;

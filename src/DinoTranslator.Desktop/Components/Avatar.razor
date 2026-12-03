@@ -1,5 +1,12 @@
-@* Iniciais da pessoa num círculo com a cor dela: ipê para você, Gzhel para a outra pessoa. *@
-<span class="avatar @(Mine ? "avatar--me" : "") @Class" aria-hidden="true">@Initials(Name)</span>
+@* A foto da conta (versão paga) ou as iniciais da pessoa num círculo com a cor dela: ipê para você, Gzhel para a outra pessoa. *@
+@if (Photo is { } photo)
+{
+  <img class="avatar avatar--photo @Class" src="@DinoTranslator.Desktop.Services.Plus.AttachmentResources.AvatarUrl(photo)" alt="" aria-hidden="true" loading="lazy" />
+}
+else
+{
+  <span class="avatar @(Mine ? "avatar--me" : "") @Class" aria-hidden="true">@Initials(Name)</span>
+}
 
 @code {
     [Parameter]
@@ -7,6 +14,10 @@
 
     [Parameter]
     public bool Mine { get; set; }
+
+    /// <summary>A foto da conta, quando tem (id da foto, não da pessoa).</summary>
+    [Parameter]
+    public Guid? Photo { get; set; }
 
     [Parameter]
     public string? Class { get; set; }

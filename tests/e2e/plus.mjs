@@ -340,6 +340,24 @@ try {
     await b.screenshot(`${process.env.E2E_SHOTS}-plus-anexos-anna.png`);
   }
 
+  // Foto da conta: o Dino gera um desenho e salva; a Anna, na conversa com ele, vê a foto ao vivo.
+  await a.evaluate(`Blazor.navigateTo('/configuracoes/foto'); true`);
+  await waitFor(a, click("Gerar desenho"), "gerar desenho (A)", 15000);
+  await waitFor(a, `!!document.querySelector('.avatar-editor__frame canvas')`, "desenho na tela (A)", 5000);
+  if (process.env.E2E_SHOTS) {
+    await a.screenshot(`${process.env.E2E_SHOTS}-plus-foto-editor-dino.png`);
+  }
+  await waitFor(a, click("Salvar", ".avatar-editor__actions"), "salvar a foto (A)");
+  result.foto_conta_a = await waitFor(a, `document.querySelector('.chat__notice')?.textContent.includes('Foto salva') && (() => { const i = document.querySelector('.avatar-editor__current'); return i?.complete && i.naturalWidth === 256 ? 'salva 256x256' : null; })()`, "foto salva (A)", 15000);
+  result.foto_conta_em_b = await waitFor(b, `(() => { const i = [...document.querySelectorAll('img.avatar--photo')].find(i => i.complete && i.naturalWidth === 256); return i ? document.querySelectorAll('img.avatar--photo').length + ' lugares' : null; })()`, "foto do Dino ao vivo (B)", 15000);
+  if (process.env.E2E_SHOTS) {
+    await b.screenshot(`${process.env.E2E_SHOTS}-plus-foto-conta-anna.png`);
+  }
+  await a.evaluate(`Blazor.navigateTo('/plus'); true`);
+  await waitFor(a, click("Amigos e conversas"), "início de novo (A)", 15000);
+  await waitFor(a, `(() => { const p = [...document.querySelectorAll('.person--button')].find(p => p.textContent.includes('Anna')); if (!p) return false; p.click(); return true; })()`, "voltar à conversa (A)", 15000);
+  await waitFor(a, `!!document.querySelector('.chat') && !!document.querySelector('.plus__me-photo img.avatar--photo')`, "conversa e foto no rodapé (A)", 15000);
+
   // Chamada pela conta: o Dino liga da conversa direta e a Anna atende pelo aviso.
   await waitFor(a, click("Ligar para"), "ligar (A)");
   result.chamando_a = await waitFor(a, text(".direct-call__title"), "chamando (A)", 10000);
