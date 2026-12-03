@@ -23,6 +23,8 @@
       <button type="button" class="icon-button" title="Ligar" aria-label="Ligar para @Title" disabled="@Calls.Busy"
               @onclick="() => Calls.CallAsync(Channel.Id)"><Icon Name="telefone" /></button>
     }
+    <button type="button" class="icon-button @(_selecting ? "icon-button--on" : "")" title="Selecionar mensagens" aria-label="Selecionar mensagens"
+            aria-pressed="@(_selecting ? "true" : "false")" @onclick="ToggleSelecting"><Icon Name="selecionar" /></button>
     <button type="button" class="icon-button @(_pins is not null ? "icon-button--on" : "")" title="Mensagens fixadas" aria-label="Mensagens fixadas"
             aria-pressed="@(_pins is not null ? "true" : "false")" @onclick="TogglePinsAsync"><Icon Name="fixar" /></button>
   </header>
@@ -31,7 +33,27 @@
     <p class="chat__note chat__note--bar"><Icon Name="info" />@(State.Translator.Problem ?? "Sem tradução neste computador.") As mensagens aparecem no original.</p>
   }
 
-  @if (_results is not null)
+  @if (_forwarding)
+  {
+    <div class="chat__panel" aria-label="Encaminhar para">
+      <p class="chat__panel-title">
+        Encaminhar @Plural(_selected.Count, "mensagem", "mensagens") para…
+        <button type="button" class="icon-button" aria-label="Fechar o encaminhamento" @onclick="() => _forwarding = false"><Icon Name="fechar" /></button>
+      </p>
+      <ul class="chat__targets">
+        @foreach (var target in Targets())
+        {
+          <li><button type="button" class="chat__target" disabled="@_sending" @onclick="() => ForwardAsync(target)">
+            <Icon Name="@(target.Direct ? "pessoa" : "conversa")" Class="icon--inline" />@target.Label</button></li>
+        }
+        @if (!Targets().Any())
+        {
+          <li class="plus__empty">Nenhuma outra conversa ainda.</li>
+        }
+      </ul>
+    </div>
+  }
+  else if (_results is not null)
   {
     <div class="chat__panel" aria-label="Resultado da busca">
       <p class="chat__panel-title">
@@ -85,7 +107,12 @@
       var mine = message.Author.Id == State.Me?.Id;
       var translated = mine || message.Deleted || Glossary is not { } glossary ? null : State.Translator.Get(message.Id, message.EditedAt, message.Content, message.Language, MyLanguage, glossary);
       var pending = !mine && !message.Deleted && translated is null && message.Language != MyLanguage && State.Translator.Available;
-      <li class="chat-message @(mine ? "chat-message--mine" : "") @(State.MentionsMe(message) ? "chat-message--mention" : "") @(message.Pinned ? "chat-message--pinned" : "")" data-id="@message.Id">
+      <li class="chat-message @(mine ? "chat-message--mine" : "") @(State.MentionsMe(message) ? "chat-message--mention" : "") @(message.Pinned ? "chat-message--pinned" : "") @(_selected.Contains(message.Id) ? "chat-message--selected" : "")" data-id="@message.Id">
+        @if (_selecting)
+        {
+          <input type="checkbox" class="chat-message__check" checked="@_selected.Contains(message.Id)" disabled="@message.Deleted"
+                 aria-label="@($"Marcar a mensagem de {message.Author.DisplayName}")" @onchange="() => ToggleSelected(message)" />
+        }
         <Avatar Name="@message.Author.DisplayName" Mine="mine" Class="avatar--small" />
         <div class="chat-message__body">
           @if (message.Reply is { } quote)
@@ -151,7 +178,7 @@
             </div>
           }
         </div>
-        @if (!message.Deleted && _editing != message.Id)
+        @if (!message.Deleted && _editing != message.Id && !_selecting)
         {
           <div class="chat-message__actions">
             <button type="button" class="icon-button" title="Reagir" aria-label="Reagir à mensagem" @onclick="() => _reacting = _reacting == message.Id ? null : message.Id"><Icon Name="reagir" /></button>
@@ -184,7 +211,24 @@
   {
     <p class="login__error" role="alert"><Icon Name="alerta" />@_error</p>
   }
-  @if (_replyTo is { } replying)
+  @if (_notice is not null)
+  {
+    <p class="chat__notice" role="status"><Icon Name="ok" />@_notice</p>
+  }
+  @if (_selecting)
+  {
+    <div class="chat__selection" role="toolbar" aria-label="Mensagens marcadas">
+      <span>@(_selected.Count == 0 ? "Marque as mensagens" : $"{Plural(_selected.Count, "marcada", "marcadas")}")</span>
+      @if (PendingSelected)
+      {
+        <span class="chat__selection-hint">traduzindo…</span>
+      }
+      <button type="button" class="button button--quiet button--small" disabled="@(_selected.Count == 0)" @onclick="CopyAsync"><Icon Name="copiar" />Copiar</button>
+      <button type="button" class="button button--quiet button--small" disabled="@(_selected.Count == 0 || PendingSelected)" @onclick="OpenForwardAsync"><Icon Name="encaminhar" />Encaminhar</button>
+      <button type="button" class="icon-button" aria-label="Sair da seleção" title="Sair da seleção" @onclick="ToggleSelecting"><Icon Name="fechar" /></button>
+    </div>
+  }
+  else if (_replyTo is { } replying)
   {
     <div class="chat__replying">
       <Icon Name="responder" Class="icon--inline" />Respondendo a <strong>@replying.Author.DisplayName</strong>: <span>@Shorten(TextFor(replying))</span>
@@ -206,6 +250,8 @@
   {
     <p class="login__error" role="alert"><Icon Name="alerta" />@dictationProblem</p>
   }
+  @if (!_selecting)
+  {
   <form class="composer chat__composer" @onsubmit="SendAsync">
     <input class="composer__input" type="text" @bind="_draft" @bind:event="oninput" @bind:after="TypedAsync" maxlength="@SocialLimits.MaxMessageLength"
            placeholder="@($"Mensagem em {LanguageName(MyLanguage)}")" aria-label="Escrever mensagem" autocomplete="off"
@@ -219,6 +265,7 @@
       <Icon Name="enviar" />
     </button>
   </form>
+  }
 </div>
 
 @code {
@@ -236,6 +283,10 @@
     private List<MessageInfo>? _pins;
     private bool _sending;
     private string? _error;
+    private string? _notice;
+    private bool _selecting;
+    private bool _forwarding;
+    private readonly HashSet<long> _selected = [];
     private long _lastShown;
 
     [Parameter, EditorRequired]
@@ -253,6 +304,8 @@
     private static string LanguageName(string code) => Languages.IsSupported(code) ? Languages.Get(code).NativeName : code;
 
     private static string LanguageTag(string code) => $"[{code}]";
+
+    private static string Plural(int count, string one, string many) => $"{count} {(count == 1 ? one : many)}";
 
     private static string Shorten(string text) => text.Length <= 120 ? text : text[..120] + "…";
 
@@ -402,6 +455,132 @@
     }
 
     private async Task DeleteAsync(MessageInfo message) => _error = await State.DeleteAsync(message);
+
+    /// <summary>A tradução que a pessoa lê (null se a mensagem já está no idioma dela, é dela ou ainda traduz).</summary>
+    private string? TranslationFor(MessageInfo message) =>
+        message.Author.Id == State.Me?.Id || message.Deleted || message.Language == MyLanguage || Glossary is not { } glossary ? null :
+        State.Translator.Get(message.Id, message.EditedAt, message.Content, message.Language, MyLanguage, glossary);
+
+    private bool Pending(MessageInfo message) =>
+        message.Author.Id != State.Me?.Id && message.Language != MyLanguage && State.Translator.Available && TranslationFor(message) is null;
+
+    /// <summary>As marcadas, na ordem da conversa (e só as que ainda existem).</summary>
+    private List<MessageInfo> SelectedMessages() => Messages.Items.Where(m => _selected.Contains(m.Id) && !m.Deleted).ToList();
+
+    private bool PendingSelected => SelectedMessages().Any(Pending);
+
+    private string Source => Channel.GroupId is { } group && State.Groups.FirstOrDefault(g => g.Id == group) is { } found
+        ? $"{found.Name} · {Title}"
+        : $"conversa com {Title}";
+
+    private List<ExcerptLine> Excerpt() => SelectedMessages()
+        .Select(m => new ExcerptLine(m.Author.DisplayName, m.CreatedAt.ToLocalTime(), m.Content, m.Language, TranslationFor(m), MyLanguage))
+        .ToList();
+
+    private void ToggleSelecting()
+    {
+        _selecting = !_selecting;
+        _selected.Clear();
+        _forwarding = false;
+        _notice = null;
+        _reacting = null;
+    }
+
+    private void ToggleSelected(MessageInfo message)
+    {
+        _notice = null;
+        if (!_selected.Remove(message.Id))
+        {
+            if (_selected.Count >= ChatExcerpt.MaxMessages)
+            {
+                _error = $"Dá para marcar até {ChatExcerpt.MaxMessages} mensagens de uma vez.";
+                return;
+            }
+            _selected.Add(message.Id);
+        }
+        _error = null;
+    }
+
+    /// <summary>Copia o trecho com o original e a tradução de cada fala.</summary>
+    private async Task CopyAsync()
+    {
+        var lines = Excerpt();
+        if (lines.Count == 0)
+        {
+            return;
+        }
+        var copied = false;
+        try
+        {
+            copied = await Js.InvokeAsync<bool>("dinoCopyText", ChatExcerpt.ForCopy(Source, lines));
+        }
+        catch (JSException)
+        {
+            // Fica como não copiado.
+        }
+        if (copied)
+        {
+            _notice = $"{Plural(lines.Count, "mensagem copiada", "mensagens copiadas")}, com o original e a tradução.";
+            _error = null;
+        }
+        else
+        {
+            _error = "Não deu para usar a área de transferência agora. Clique na janela e tente de novo.";
+        }
+    }
+
+    private sealed record ForwardTarget(Guid ChannelId, string Label, bool Direct);
+
+    /// <summary>As outras conversas: as diretas e os canais de texto dos grupos.</summary>
+    private IEnumerable<ForwardTarget> Targets()
+    {
+        foreach (var direct in State.Directs.Where(d => d.Channel.Id != Channel.Id).OrderBy(d => d.Other.DisplayName, StringComparer.CurrentCultureIgnoreCase))
+        {
+            yield return new ForwardTarget(direct.Channel.Id, direct.Other.DisplayName, true);
+        }
+        foreach (var group in State.Groups.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            foreach (var channel in State.Details(group.Id)?.Channels.Where(c => c.Kind == ChannelKind.Text && c.Id != Channel.Id).OrderBy(c => c.Position) ?? Enumerable.Empty<ChannelInfo>())
+            {
+                yield return new ForwardTarget(channel.Id, $"{group.Name} · #{channel.Name}", false);
+            }
+        }
+    }
+
+    private async Task OpenForwardAsync()
+    {
+        _forwarding = true;
+        _notice = null;
+        // Os canais dos grupos que ainda não foram abertos.
+        foreach (var group in State.Groups.Where(g => State.Details(g.Id) is null).ToList())
+        {
+            await State.LoadGroupAsync(group.Id);
+        }
+    }
+
+    /// <summary>Manda o trecho como uma mensagem nova, no idioma de quem encaminha (cada um no destino lê no seu).</summary>
+    private async Task ForwardAsync(ForwardTarget target)
+    {
+        var lines = Excerpt();
+        if (lines.Count == 0 || _sending)
+        {
+            return;
+        }
+        if (ChatExcerpt.ForForward(Source, lines, SocialLimits.MaxMessageLength) is not { } text)
+        {
+            _error = "O trecho passa do tamanho de uma mensagem. Marque menos mensagens.";
+            return;
+        }
+        _sending = true;
+        _error = await State.SendAsync(target.ChannelId, text);
+        _sending = false;
+        if (_error is null)
+        {
+            var count = lines.Count;
+            ToggleSelecting();
+            _notice = $"{Plural(count, "mensagem encaminhada", "mensagens encaminhadas")} para {target.Label}.";
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {
