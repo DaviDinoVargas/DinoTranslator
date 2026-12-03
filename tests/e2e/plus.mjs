@@ -73,7 +73,8 @@ const messages = `[...document.querySelectorAll('.chat-message')].map(m => ({ au
 async function login(app, user) {
   await waitFor(app, `!!window.Blazor`, "Blazor", 60000);
   // Repete até chegar: logo na abertura o roteador ainda pode não estar pronto e a navegação se perde.
-  await waitFor(app, `(() => { if (location.pathname !== '/conta') { Blazor.navigateTo('/conta'); return false; } return true; })()`, `tela da conta (${user})`, 60000);
+  // (e a URL pode mudar sem a tela mudar: alterna entre o início e a conta até o formulário aparecer).
+  await waitFor(app, `(() => { if (document.querySelector('[aria-label="Usuário"]')) return true; Blazor.navigateTo(location.pathname === '/conta' ? '/' : '/conta'); return false; })()`, `tela da conta (${user})`, 60000);
   await waitFor(app, type("Usuário", user), `usuário (${user})`, 60000);
   await waitFor(app, type("Senha", password), `senha (${user})`);
   await waitFor(app, submit("Senha"), `entrar (${user})`);
@@ -163,6 +164,23 @@ try {
   await waitFor(a, `(() => { const p = [...document.querySelectorAll('.person--button')].find(p => p.textContent.includes('Anna')); if (!p) return false; p.click(); return true; })()`, "abrir conversa (A)");
   result.direta_em_a = await waitFor(a, `(() => { const m = ${messages}.find(m => m.original?.includes('Como está')); return m?.texto?.startsWith('[pt-BR]') ? m : null; })()`, "mensagem direta (A)", 20000);
   result.amigo_online_a = await a.evaluate(`!!document.querySelector('.presence--on')`);
+  // Trecho: o Dino marca a mensagem da Anna, copia (original e tradução) e encaminha ao #geral do grupo.
+  // A cópia é observada sem tocar na área de transferência de verdade deste computador.
+  await a.evaluate(`window.dinoCopyText = async (t) => { window.__copiado = t; return true; }; true`);
+  await waitFor(a, click("Selecionar mensagens"), "selecionar (A)");
+  await waitFor(a, `(() => { const m = [...document.querySelectorAll('.chat-message')].find(m => m.textContent.includes('Como está')); const c = m?.querySelector('.chat-message__check'); if (!c) return false; c.click(); return true; })()`, "marcar (A)");
+  await waitFor(a, click("Copiar", ".chat__selection"), "copiar trecho (A)");
+  result.trecho_copiado_a = await waitFor(a, `window.__copiado || null`, "trecho copiado (A)", 5000);
+  if (!result.trecho_copiado_a.includes("Como está o tempo aí?") || !result.trecho_copiado_a.includes("[pt-BR] [pt-BR] Como está")) {
+    throw new Error("trecho copiado sem o original e a tradução");
+  }
+  await waitFor(a, click("Encaminhar", ".chat__selection"), "encaminhar (A)");
+  await waitFor(a, click("Família · #geral", ".chat__panel"), "destino (A)", 15000);
+  result.encaminhado_a = await waitFor(a, text(".chat__notice"), "aviso de encaminhado (A)", 10000);
+  await waitFor(b, click("Grupo Família"), "abrir grupo (B)");
+  result.encaminhado_em_b = await waitFor(b, `(() => { const m = ${messages}.find(m => m.original?.includes('Encaminhado de conversa com Anna')); return m?.texto?.startsWith('[ru-RU]') ? m.texto : null; })()`, "encaminhado traduzido (B)", 20000);
+  await waitFor(b, click("Amigos e conversas"), "início de novo (B)");
+  await waitFor(b, click("Conversar com Dino"), "voltar à conversa (B)", 20000);
   if (process.env.E2E_SHOTS) {
     await a.screenshot(`${process.env.E2E_SHOTS}-plus-direta-dino.png`);
   }
