@@ -31,6 +31,8 @@ function Set-ServerEnvironment {
     $env:ASPNETCORE_ENVIRONMENT = "Production"
     $env:Auth__LoginPermitsPerMinute = "1000"
     $env:Auth__RegisterPermitsPerHour = "1000"
+    # Anexos num volume compartilhado pelas instâncias (como no Docker).
+    $env:Storage__Path = "$work\anexos"
     if ($Redis) { $env:Redis__Configuration = $Redis } else { Remove-Item Env:Redis__Configuration -ErrorAction SilentlyContinue }
 }
 
@@ -77,11 +79,12 @@ try {
 
     if ($Shots) { $env:E2E_SHOTS = $Shots }
     $env:E2E_SENHA = $password
+    $env:E2E_SERVIDOR = "http://127.0.0.1:$($ports[0])"
     node "$PSScriptRoot\plus.mjs" 9341 9342 9343
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 finally {
-    Remove-Item Env:E2E_SHOTS, Env:E2E_SENHA -ErrorAction SilentlyContinue
+    Remove-Item Env:E2E_SHOTS, Env:E2E_SENHA, Env:E2E_SERVIDOR -ErrorAction SilentlyContinue
     foreach ($process in $processes) {
         if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -Confirm:$false }
     }

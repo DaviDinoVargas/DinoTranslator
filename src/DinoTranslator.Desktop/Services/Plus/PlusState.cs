@@ -472,9 +472,9 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
         Notify();
     }
 
-    public async Task<string?> SendAsync(Guid channelId, string text, long? replyTo = null)
+    public async Task<string?> SendAsync(Guid channelId, string text, long? replyTo = null, IReadOnlyList<Guid>? attachments = null)
     {
-        var sent = await _api.SendMessageAsync(channelId, text, replyTo);
+        var sent = await _api.SendMessageAsync(channelId, text, replyTo, attachments);
         if (sent.Value is { } message)
         {
             Upsert(message);

@@ -24,6 +24,8 @@ public partial class MainWindow : Window
         var webView = new BlazorWebView { HostPage = @"wwwroot\index.html", Services = services };
         webView.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = typeof(Routes) });
         WebViewSecurity.Apply(webView, settings);
+        // Fotos e áudios do chat, servidos pelo próprio app (o token da sessão não vai para a página).
+        webView.BlazorWebViewInitialized += (_, e) => services.GetRequiredService<Services.Plus.AttachmentResources>().Attach(e.WebView.CoreWebView2);
         Host.Children.Add(webView);
 
         UpdateClocks();

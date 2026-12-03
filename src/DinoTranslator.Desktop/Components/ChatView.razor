@@ -11,6 +11,7 @@
 @inject Shortcuts Keys
 @inject PreferencesStore Preferences
 @inject MessageAlerts Alerts
+@inject PlusApi Api
 
 @* Um canal de texto ou uma conversa direta. Cada mensagem aparece no idioma de quem lê
    (traduzida neste computador), com o original embaixo; reações, respostas citando, menções em
@@ -187,7 +188,10 @@
           }
           else
           {
-            <p class="chat-message__text">@(translated ?? message.Content)</p>
+            @if (message.Content.Length > 0)
+            {
+              <p class="chat-message__text">@(translated ?? message.Content)</p>
+            }
             @if (translated is not null && !Conversation.HideOriginal)
             {
               <p class="chat-message__original">@LanguageTag(message.Language) @message.Content</p>
@@ -196,6 +200,36 @@
             {
               <p class="chat-message__original">traduzindo…</p>
             }
+          }
+          @if (!message.Deleted && message.Attachments is { Count: > 0 } files)
+          {
+            <div class="chat-attachments">
+              @foreach (var file in files)
+              {
+                @if (file.Kind == AttachmentKind.Image)
+                {
+                  <button type="button" class="chat-attachment chat-attachment--image" title="@file.FileName" aria-label="@($"Ver a foto {file.FileName}")" @onclick="() => _viewing = file">
+                    <img src="@AttachmentResources.Url(file.Id)" alt="@file.FileName" loading="lazy" />
+                  </button>
+                }
+                else if (file.Kind == AttachmentKind.Audio)
+                {
+                  <div class="chat-attachment chat-attachment--audio">
+                    <audio controls preload="metadata" src="@AttachmentResources.Url(file.Id)" aria-label="@file.FileName"></audio>
+                    <button type="button" class="icon-button" title="Salvar" aria-label="@($"Salvar {file.FileName}")" @onclick="() => SaveAttachmentAsync(file)"><Icon Name="baixar" /></button>
+                  </div>
+                }
+                else
+                {
+                  <div class="chat-attachment chat-attachment--file">
+                    <Icon Name="arquivo" />
+                    <span class="chat-attachment__name">@file.FileName</span>
+                    <span class="chat-attachment__size">@ChatUploads.Size(file.Size)</span>
+                    <button type="button" class="button button--quiet button--small" aria-label="@($"Salvar {file.FileName}")" @onclick="() => SaveAttachmentAsync(file)"><Icon Name="baixar" />Salvar…</button>
+                  </div>
+                }
+              }
+            </div>
           }
           @if (message.Reactions is { Count: > 0 } reactions)
           {
@@ -292,18 +326,65 @@
   {
     <p class="login__error" role="alert"><Icon Name="alerta" />@dictationProblem</p>
   }
+  @if (_viewing is { } viewing)
+  {
+    <div class="chat-viewer" role="dialog" aria-label="@($"Foto {viewing.FileName}")">
+      <img src="@AttachmentResources.Url(viewing.Id)" alt="@viewing.FileName" />
+      <div class="chat-viewer__bar">
+        <span>@viewing.FileName</span>
+        <button type="button" class="button button--quiet button--small" @onclick="() => SaveAttachmentAsync(viewing)"><Icon Name="baixar" />Salvar…</button>
+        <button type="button" class="icon-button" aria-label="Fechar a foto" title="Fechar (Esc)" @onclick="() => _viewing = null"><Icon Name="fechar" /></button>
+      </div>
+    </div>
+  }
+  @if (_recording)
+  {
+    <p class="chat__dictation" role="status">
+      <span class="chat__dictation-dot" aria-hidden="true"></span>Gravando mensagem de voz · @RecordedTime
+      <button type="button" class="button button--quiet button--small" @onclick="() => StopVoiceAsync(keep: true)"><Icon Name="ok" />Pronto</button>
+      <button type="button" class="button button--quiet button--small" @onclick="() => StopVoiceAsync(keep: false)"><Icon Name="fechar" />Descartar</button>
+    </p>
+  }
+  @if (!_selecting && _uploads.Items.Count > 0)
+  {
+    <ul class="chat__uploads" aria-label="Anexos da mensagem">
+      @foreach (var upload in _uploads.Items)
+      {
+        <li class="chat-upload @(upload.State == UploadState.Failed ? "chat-upload--failed" : "")">
+          <Icon Name="@(upload.Kind == AttachmentKind.Audio ? "gravar" : upload.Kind == AttachmentKind.Image ? "tema" : "arquivo")" Class="icon--inline" />
+          <span class="chat-upload__name">@upload.Name</span>
+          <span class="chat-upload__state">@(upload.State switch
+          {
+              UploadState.Sending => "enviando…",
+              UploadState.Failed => upload.Error ?? "falhou",
+              _ => ChatUploads.Size(upload.Size),
+          })</span>
+          <button type="button" class="icon-button" aria-label="@($"Tirar {upload.Name}")" title="Tirar" @onclick="() => _uploads.RemoveAsync(upload)"><Icon Name="fechar" /></button>
+        </li>
+      }
+    </ul>
+  }
   @if (!_selecting)
   {
   <form class="composer chat__composer" @onsubmit="SendAsync">
+    <button type="button" class="composer__mic" @onclick="PickFilesAsync" disabled="@(_uploads.Items.Count >= AttachmentLimits.MaxPerMessage)"
+            aria-label="Anexar fotos ou arquivos" title="Anexar fotos ou arquivos">
+      <Icon Name="anexo" />
+    </button>
     <input class="composer__input" type="text" @bind="_draft" @bind:event="oninput" @bind:after="TypedAsync" maxlength="@SocialLimits.MaxMessageLength"
            placeholder="@($"Mensagem em {LanguageName(MyLanguage)}")" aria-label="Escrever mensagem" autocomplete="off"
            readonly="@Dictating" />
     <button type="button" class="composer__mic @(Dictating ? "composer__mic--on" : "")" @onclick="ToggleDictationAsync"
-            disabled="@(_dictation.State == DictationState.Finishing)" aria-pressed="@(Dictating ? "true" : "false")"
+            disabled="@(_dictation.State == DictationState.Finishing || _recording)" aria-pressed="@(Dictating ? "true" : "false")"
             aria-label="@(Dictating ? "Parar o ditado" : "Ditar mensagem")" title="@(Dictating ? "Parar o ditado" : "Ditar mensagem")">
       <Icon Name="microfone" />
     </button>
-    <button type="submit" class="composer__send" disabled="@(_sending || Dictating || string.IsNullOrWhiteSpace(_draft))" aria-label="Enviar" title="Enviar">
+    <button type="button" class="composer__mic @(_recording ? "composer__mic--on" : "")" @onclick="ToggleVoiceAsync" disabled="@Dictating"
+            aria-pressed="@(_recording ? "true" : "false")" aria-label="@(_recording ? "Terminar a mensagem de voz" : "Gravar mensagem de voz")"
+            title="@(_recording ? "Terminar a mensagem de voz" : "Gravar mensagem de voz")">
+      <Icon Name="gravar" />
+    </button>
+    <button type="submit" class="composer__send" disabled="@(!CanSend)" aria-label="Enviar" title="Enviar">
       <Icon Name="enviar" />
     </button>
   </form>
@@ -332,6 +413,14 @@
     private bool _settings;
     private readonly HashSet<long> _selected = [];
     private long _lastShown;
+    private ChatUploads _uploads = default!;
+    private AttachmentInfo? _viewing;
+    private bool _recording;
+    private DateTimeOffset _recordStarted;
+    private ITimer? _recordTimer;
+
+    /// <summary>Mensagem de voz: no máximo 5 minutos.</summary>
+    private static readonly TimeSpan MaxVoice = TimeSpan.FromMinutes(5);
 
     [Parameter, EditorRequired]
     public ChannelInfo Channel { get; set; } = default!;
@@ -355,10 +444,16 @@
 
     /// <summary>O texto no idioma de quem lê, se a tradução já estiver pronta; senão, o original.</summary>
     private string TextFor(MessageInfo message) =>
-        message.Deleted ? "Mensagem apagada." : TranslationFor(message) ?? message.Content;
+        message.Deleted ? "Mensagem apagada." :
+        message.Content.Length == 0 ? AttachmentsText(message) :
+        TranslationFor(message) ?? message.Content;
+
+    /// <summary>Como uma mensagem só de anexos aparece em respostas e trechos.</summary>
+    private static string AttachmentsText(MessageInfo message) =>
+        message.Attachments is { Count: > 0 } files ? "📎 " + string.Join(", ", files.Select(f => f.FileName)) : "📎 anexo";
 
     // A citação é traduzida como uma mensagem à parte (id negativo, para não misturar com a original no cache).
-    private string QuoteText(MessageQuote quote) =>
+    private string QuoteText(MessageQuote quote) => quote.Content.Length == 0 ? "📎 anexo" :
         (ReadLanguage is { } target && quote.Language != target && Glossary is { } glossary ? State.Translator.Get(-quote.Id, null, quote.Content, quote.Language, target, glossary) : null) ?? quote.Content;
 
     /// <summary>Os ajustes desta conversa (idioma de leitura, original, avisos).</summary>
@@ -388,6 +483,17 @@
         Keys.Pressed += OnShortcut;
         Preferences.Changed += OnChanged;
         Alerts.Viewing = Channel.Id;
+        var channelId = Channel.Id;
+        _uploads = new ChatUploads((name, content, token) => Api.UploadAsync(channelId, name, content, token), async id => await Api.DiscardAttachmentAsync(id));
+        _uploads.Changed += OnChanged;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if ((await Api.StorageAsync()).Value is { } storage)
+        {
+            _uploads.MaxFileSize = storage.MaxFileSize;
+        }
     }
 
     /// <summary>Ctrl+F vai para a busca; Esc fecha o que estiver aberto, do mais recente para trás.</summary>
@@ -402,7 +508,15 @@
         {
             return;
         }
-        if (_editing is not null)
+        if (_viewing is not null)
+        {
+            _viewing = null;
+        }
+        else if (_recording)
+        {
+            await StopVoiceAsync(keep: false);
+        }
+        else if (_editing is not null)
         {
             _editing = null;
         }
@@ -478,21 +592,124 @@
         InvokeAsync(StateHasChanged);
     }
 
+    private bool CanSend => !_sending && !Dictating && !_recording && !_uploads.Busy && !_uploads.HasFailures
+        && (!string.IsNullOrWhiteSpace(_draft) || _uploads.ReadyIds.Count > 0);
+
     private async Task SendAsync()
     {
         var text = _draft.Trim();
-        if (text.Length == 0 || _sending || Dictating)
+        if (!CanSend)
         {
             return;
         }
         _sending = true;
-        _error = await State.SendAsync(Channel.Id, text, _replyTo?.Id);
+        _error = await State.SendAsync(Channel.Id, text, _replyTo?.Id, _uploads.ReadyIds);
         if (_error is null)
         {
             _draft = "";
             _replyTo = null;
+            _uploads.Sent();
         }
         _sending = false;
+    }
+
+    /// <summary>Fotos e arquivos do computador (vários de uma vez).</summary>
+    private void PickFilesAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Anexar fotos ou arquivos",
+            Multiselect = true,
+            Filter = "Todos os arquivos|*.*|Fotos|*.jpg;*.jpeg;*.png;*.gif;*.webp|Áudios|*.mp3;*.m4a;*.ogg;*.opus;*.wav;*.webm",
+        };
+        if (dialog.ShowDialog() == true)
+        {
+            _error = _uploads.AddFiles(dialog.FileNames);
+        }
+    }
+
+    private string RecordedTime => (TimeProvider.System.GetUtcNow() - _recordStarted) is var elapsed ? $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}" : "";
+
+    private async Task ToggleVoiceAsync()
+    {
+        if (_recording)
+        {
+            await StopVoiceAsync(keep: true);
+            return;
+        }
+        try
+        {
+            await Js.InvokeAsync<bool>("dinoVoice.start");
+        }
+        catch (JSException)
+        {
+            _error = "Não foi possível usar o microfone.";
+            return;
+        }
+        _error = null;
+        _recording = true;
+        _recordStarted = TimeProvider.System.GetUtcNow();
+        // Atualiza o tempo na tela e para sozinho no limite.
+        _recordTimer = TimeProvider.System.CreateTimer(_ => InvokeAsync(async () =>
+        {
+            if (_recording && TimeProvider.System.GetUtcNow() - _recordStarted >= MaxVoice)
+            {
+                await StopVoiceAsync(keep: true);
+            }
+            StateHasChanged();
+        }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    private async Task StopVoiceAsync(bool keep)
+    {
+        if (!_recording)
+        {
+            return;
+        }
+        _recording = false;
+        _recordTimer?.Dispose();
+        _recordTimer = null;
+        byte[]? audio = null;
+        try
+        {
+            audio = await Js.InvokeAsync<byte[]?>("dinoVoice.stop", keep);
+        }
+        catch (JSException)
+        {
+            _error = "A gravação falhou.";
+        }
+        if (keep && audio is { Length: > 0 })
+        {
+            _error = _uploads.AddBytes($"Mensagem de voz {DateTime.Now:yyyy-MM-dd HH'h'mm'm'ss}.webm", audio, AttachmentKind.Audio);
+        }
+    }
+
+    /// <summary>
+    /// Salva onde a pessoa escolher, marcado como vindo da internet (o Windows avisa antes de abrir
+    /// um programa). O app nunca abre o arquivo sozinho.
+    /// </summary>
+    private async Task SaveAttachmentAsync(AttachmentInfo file)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Salvar o anexo",
+            FileName = file.FileName,
+            Filter = "Todos os arquivos|*.*",
+            AddExtension = false,
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+        var saved = await Api.SaveAttachmentAsync(file.Id, dialog.FileName);
+        if (saved.Error is { } error)
+        {
+            _error = error;
+            return;
+        }
+        DownloadMark.Apply(dialog.FileName);
+        _error = null;
+        _notice = $"Salvo em {System.IO.Path.GetFileName(dialog.FileName)}.";
     }
 
     private async Task ReactAsync(MessageInfo message, string emoji)
@@ -562,11 +779,11 @@
 
     /// <summary>A tradução que a pessoa lê (null se a mensagem já está no idioma dela, é dela ou ainda traduz).</summary>
     private string? TranslationFor(MessageInfo message) =>
-        message.Author.Id == State.Me?.Id || message.Deleted || ReadLanguage is not { } target || message.Language == target || Glossary is not { } glossary ? null :
+        message.Author.Id == State.Me?.Id || message.Deleted || message.Content.Length == 0 || ReadLanguage is not { } target || message.Language == target || Glossary is not { } glossary ? null :
         State.Translator.Get(message.Id, message.EditedAt, message.Content, message.Language, target, glossary);
 
     private bool Pending(MessageInfo message) =>
-        message.Author.Id != State.Me?.Id && !message.Deleted && ReadLanguage is { } target && message.Language != target &&
+        message.Author.Id != State.Me?.Id && !message.Deleted && message.Content.Length > 0 && ReadLanguage is { } target && message.Language != target &&
         State.Translator.Available && TranslationFor(message) is null;
 
     private Task ChangeReadInAsync(ChangeEventArgs e) => SaveConversation(Conversation with
@@ -601,8 +818,15 @@
         : $"conversa com {Title}";
 
     private List<ExcerptLine> Excerpt() => SelectedMessages()
-        .Select(m => new ExcerptLine(m.Author.DisplayName, m.CreatedAt.ToLocalTime(), m.Content, m.Language, TranslationFor(m), ReadLanguage))
+        .Select(m => new ExcerptLine(m.Author.DisplayName, m.CreatedAt.ToLocalTime(), WithAttachments(m), m.Language, TranslationFor(m) is { } t ? WithAttachments(m, t) : null, ReadLanguage))
         .ToList();
+
+    /// <summary>O texto seguido dos nomes dos anexos (os arquivos em si não vão no trecho).</summary>
+    private static string WithAttachments(MessageInfo message, string? text = null)
+    {
+        text ??= message.Content;
+        return message.Attachments is not { Count: > 0 } ? text : message.Content.Length == 0 ? AttachmentsText(message) : $"{text} {AttachmentsText(message)}";
+    }
 
     private void ToggleSelecting()
     {
@@ -722,5 +946,11 @@
             Alerts.Viewing = null;
         }
         await _dictation.DisposeAsync();
+        if (_recording)
+        {
+            await StopVoiceAsync(keep: false);
+        }
+        _uploads.Changed -= OnChanged;
+        await _uploads.DisposeAsync();
     }
 }

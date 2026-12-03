@@ -132,7 +132,11 @@ public sealed class MessageAlerts : IDisposable
             return;
         }
         var (groupId, where) = Place(message.ChannelId);
-        _queue.Add(new MessageAlert(message.Id, message.ChannelId, groupId, message.Author.DisplayName, where, message.Content, mention, message.Language));
+        // Só anexos: mostra os nomes (sem idioma, para não tentar traduzir).
+        var (text, language) = message.Content.Length > 0 || message.Attachments is not { Count: > 0 } files
+            ? (message.Content, message.Language)
+            : ("📎 " + string.Join(", ", files.Select(f => f.FileName)), string.Empty);
+        _queue.Add(new MessageAlert(message.Id, message.ChannelId, groupId, message.Author.DisplayName, where, text, mention, language));
         _window.Flash();
     }
 

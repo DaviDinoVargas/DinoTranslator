@@ -1,6 +1,56 @@
 // Versão Plus de ponta a ponta (chamado por plus.ps1): node plus.mjs <portaDino> <portaAnna> [<portaDinoOutroComputador>]
 const [portA, portB, portC] = process.argv.slice(2).map(Number);
 const password = process.env.E2E_SENHA;
+const server = process.env.E2E_SERVIDOR;
+
+// PNG de verdade (faixas coloridas), gerado aqui para mandar como foto pela API.
+async function png(width, height) {
+  const { deflateSync } = await import("node:zlib");
+  const table = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf) => { let c = 0xffffffff; for (const b of buf) c = table[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; header[9] = 2;
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const o = y * (width * 3 + 1) + 1 + x * 3;
+      rows[o] = y < height / 3 ? 0 : 255; rows[o + 1] = y < height / 3 ? 156 : y < 2 * height / 3 ? 223 : 255; rows[o + 2] = y < height / 3 ? 59 : 0;
+    }
+  }
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+// Conta pela API (como outro aparelho), para mandar arquivos sem o diálogo do Windows.
+async function api(user) {
+  const tokens = await (await fetch(`${server}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userName: user, password }) })).json();
+  const auth = { authorization: `Bearer ${tokens.accessToken}` };
+  return {
+    async upload(channel, name, bytes) {
+      const r = await fetch(`${server}/api/canais/${channel}/anexos`, { method: "POST", headers: { ...auth, "content-type": "application/octet-stream", "X-Nome-Arquivo": encodeURIComponent(name) }, body: bytes });
+      if (!r.ok) throw new Error(`envio de ${name}: ${r.status} ${await r.text()}`);
+      return r.json();
+    },
+    async send(channel, content, attachments) {
+      const r = await fetch(`${server}/api/canais/${channel}/mensagens`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ content, attachments }) });
+      if (!r.ok) throw new Error(`mensagem: ${r.status} ${await r.text()}`);
+      return r.json();
+    },
+  };
+}
 
 async function connect(port) {
   for (let attempt = 0; attempt < 60; attempt++) {
@@ -12,12 +62,25 @@ async function connect(port) {
         await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
         let id = 0;
         const pending = new Map();
+        // Erros da página (inclusive o "erro inesperado" do Blazor), para mostrar quando falhar.
+        const errors = [];
         socket.onmessage = ({ data }) => {
           const message = JSON.parse(data);
           if (message.id && pending.has(message.id)) {
             pending.get(message.id)(message);
             pending.delete(message.id);
+          } else if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") {
+            errors.push(message.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 4000));
+          } else if (message.method === "Runtime.exceptionThrown") {
+            errors.push((message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text).slice(0, 4000));
           }
+        };
+        socket.onclose = () => {
+          errors.push("conexão com o app fechou (o app caiu?)");
+          for (const resolve of pending.values()) {
+            resolve({ result: { exceptionDetails: { text: "app fechado" } } });
+          }
+          pending.clear();
         };
         const send = (method, params) => new Promise((resolve) => {
           const messageId = ++id;
@@ -47,7 +110,8 @@ async function connect(port) {
           await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code, windowsVirtualKeyCode: keyCode, modifiers });
           await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: keyCode, modifiers });
         };
-        return { evaluate, screenshot, resize, press, close: () => socket.close() };
+        await send("Runtime.enable", {});
+        return { evaluate, screenshot, resize, press, errors, close: () => socket.close() };
       }
     } catch {
       // App ainda subindo.
@@ -244,6 +308,38 @@ try {
     throw new Error(`ditado diferente: ${dictated} / ${result.ditado_em_b}`);
   }
 
+  // Mensagem de voz: o Dino grava (microfone falso), confere e manda; a Anna recebe o áudio.
+  await waitFor(a, click("Gravar mensagem de voz"), "gravar voz (A)");
+  result.gravando_a = await waitFor(a, text(".chat__dictation"), "gravando (A)", 10000);
+  await new Promise((r) => setTimeout(r, 2500));
+  await waitFor(a, click("Pronto", ".chat__dictation"), "terminar a gravação (A)");
+  result.voz_pronta_a = await waitFor(a, `(() => { const s = document.querySelector('.chat-upload .chat-upload__state')?.textContent.trim(); return s && s !== 'enviando…' ? s : null; })()`, "voz enviada (A)", 20000);
+  await waitFor(a, submit("Escrever mensagem"), "mandar a voz (A)");
+  await waitFor(a, `!document.querySelector('.chat-upload')`, "lista de anexos vazia (A)", 10000);
+  const voice = `[...document.querySelectorAll('.chat-attachment--audio audio')].pop()`;
+  result.voz_em_b = await waitFor(b, `(() => { const a = ${voice}; return a && a.readyState >= 1 && !a.error && isFinite(a.duration) ? a.duration.toFixed(1) + ' s' : null; })()`, "voz chegou com duração (B)", 20000);
+  result.voz_toca_b = await waitFor(b, `(async () => { const a = ${voice}; await a.play(); await new Promise(r => setTimeout(r, 1200)); a.pause(); return a.currentTime > 0.5 ? 'tocou' : null; })()`, "voz toca (B)", 15000);
+  // Foto e arquivo (mandados pela API, como de outro aparelho do Dino): a Anna vê a foto no chat,
+  // abre em tela cheia e o arquivo aparece só para salvar.
+  const direct = await a.evaluate(`document.querySelector('.chat')?.dataset.canal`);
+  const dinoApi = await api("dino");
+  const photo = await dinoApi.upload(direct, "praia.png", await png(320, 200));
+  const notes = await dinoApi.upload(direct, "roteiro.txt", Buffer.from("Dia 1: praia\nDia 2: trilha\n"));
+  await dinoApi.send(direct, "Fotos da viagem", [photo.id, notes.id]);
+  result.foto_em_b = await waitFor(b, `(() => { const i = [...document.querySelectorAll('.chat-attachment--image img')].find(i => i.alt === 'praia.png'); return i?.complete && i.naturalWidth > 0 ? i.naturalWidth + 'x' + i.naturalHeight : null; })()`, "foto aparece (B)", 20000);
+  result.arquivo_em_b = await waitFor(b, `(() => { const f = [...document.querySelectorAll('.chat-attachment--file')].find(f => f.textContent.includes('roteiro.txt')); return f?.querySelector('button')?.textContent.trim().startsWith('Salvar') ? f.textContent.replace(/\\s+/g, ' ').trim() : null; })()`, "arquivo aparece (B)", 10000);
+  result.foto_em_a = await waitFor(a, `(() => { const i = [...document.querySelectorAll('.chat-attachment--image img')].find(i => i.alt === 'praia.png'); return i?.complete && i.naturalWidth > 0 ? 'vista' : null; })()`, "foto aparece (A)", 20000);
+  await waitFor(b, click("Ver a foto praia.png"), "abrir a foto (B)");
+  result.foto_tela_cheia_b = await waitFor(b, `document.querySelector('.chat-viewer img')?.naturalWidth > 0 && 'aberta'`, "foto em tela cheia (B)", 10000);
+  if (process.env.E2E_SHOTS) {
+    await b.screenshot(`${process.env.E2E_SHOTS}-plus-foto-anna.png`);
+  }
+  await b.press("Escape", "Escape", 27);
+  await waitFor(b, `!document.querySelector('.chat-viewer')`, "foto fechada (B)", 5000);
+  if (process.env.E2E_SHOTS) {
+    await b.screenshot(`${process.env.E2E_SHOTS}-plus-anexos-anna.png`);
+  }
+
   // Chamada pela conta: o Dino liga da conversa direta e a Anna atende pelo aviso.
   await waitFor(a, click("Ligar para"), "ligar (A)");
   result.chamando_a = await waitFor(a, text(".direct-call__title"), "chamando (A)", 10000);
@@ -327,9 +423,12 @@ try {
   result.ok = false;
   result.falha = String(error);
   if (process.env.E2E_SHOTS) {
-    await a.screenshot(`${process.env.E2E_SHOTS}-plus-falha-a.png`).catch(() => {});
-    await b.screenshot(`${process.env.E2E_SHOTS}-plus-falha-b.png`).catch(() => {});
+    const limit = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 5000))]);
+    await limit(a.screenshot(`${process.env.E2E_SHOTS}-plus-falha-a.png`).catch(() => {}));
+    await limit(b.screenshot(`${process.env.E2E_SHOTS}-plus-falha-b.png`).catch(() => {}));
   }
+  result.erros_a = a.errors;
+  result.erros_b = b.errors;
 }
 a.close();
 b.close();

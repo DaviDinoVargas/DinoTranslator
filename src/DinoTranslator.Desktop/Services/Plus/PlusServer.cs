@@ -81,7 +81,8 @@ public sealed class PlusHttp : IDisposable
             if (_client is null || _clientUri != uri)
             {
                 _client?.Dispose();
-                _client = new HttpClient { BaseAddress = uri, Timeout = TimeSpan.FromSeconds(20) };
+                // Sem limite aqui: cada pedido leva o seu (curto para a API, longo para arquivos).
+                _client = new HttpClient { BaseAddress = uri, Timeout = Timeout.InfiniteTimeSpan };
                 _client.DefaultRequestHeaders.UserAgent.ParseAdd("DinoTranslator");
                 _clientUri = uri;
             }
