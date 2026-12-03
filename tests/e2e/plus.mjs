@@ -42,7 +42,12 @@ async function connect(port) {
         const resize = (width, height) => width
           ? send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false })
           : send("Emulation.clearDeviceMetricsOverride", {});
-        return { evaluate, screenshot, resize, close: () => socket.close() };
+        // Tecla de verdade (como a pessoa apertando): modifiers 2 = Ctrl, 8 = Shift.
+        const press = async (key, code, keyCode, modifiers = 0) => {
+          await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code, windowsVirtualKeyCode: keyCode, modifiers });
+          await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: keyCode, modifiers });
+        };
+        return { evaluate, screenshot, resize, press, close: () => socket.close() };
       }
     } catch {
       // App ainda subindo.
@@ -180,6 +185,16 @@ try {
   await waitFor(b, click("Grupo Família"), "abrir grupo (B)");
   result.encaminhado_em_b = await waitFor(b, `(() => { const m = ${messages}.find(m => m.original?.includes('Encaminhado de conversa com Anna')); return m?.texto?.startsWith('[ru-RU]') ? m.texto : null; })()`, "encaminhado traduzido (B)", 20000);
   await waitFor(b, click("Amigos e conversas"), "início de novo (B)");
+  // Atalhos: F1 mostra a lista e Esc fecha; Ctrl+F vai para a busca.
+  await a.press("F1", "F1", 112);
+  result.atalhos_lista_a = await waitFor(a, `document.querySelectorAll('.shortcuts kbd').length`, "lista de atalhos (A)", 5000);
+  if (process.env.E2E_SHOTS) {
+    await a.screenshot(`${process.env.E2E_SHOTS}-plus-atalhos-dino.png`);
+  }
+  await a.press("Escape", "Escape", 27);
+  await waitFor(a, `!document.querySelector('.shortcuts')`, "lista fechada (A)", 5000);
+  await a.press("f", "KeyF", 70, 2);
+  result.atalho_busca_a = await waitFor(a, `document.activeElement?.getAttribute('aria-label') === 'Buscar mensagens' && 'foco na busca'`, "Ctrl+F (A)", 5000);
   await waitFor(b, click("Conversar com Dino"), "voltar à conversa (B)", 20000);
   if (process.env.E2E_SHOTS) {
     await a.screenshot(`${process.env.E2E_SHOTS}-plus-direta-dino.png`);
@@ -214,6 +229,14 @@ try {
   const digitsB = await waitFor(b, digits, "chamada aberta (B)", 30000);
   result.mesmo_codigo = digitsA === digitsB ? digitsA : `${digitsA} ≠ ${digitsB}`;
   result.aviso_sumiu_a = await a.evaluate(`!document.querySelector('.direct-call')`);
+  // Ctrl+D desliga e liga o microfone, como o botão.
+  const mic = `document.querySelector('.call__dock .dock-button')`;
+  await waitFor(a, `${mic} && !${mic}.disabled`, "microfone liberado (A)", 30000);
+  const micBefore = await a.evaluate(`${mic}.getAttribute('aria-pressed')`);
+  await a.press("d", "KeyD", 68, 2);
+  result.atalho_microfone_a = await waitFor(a, `(() => { const v = ${mic}.getAttribute('aria-pressed'); return v !== ${JSON.stringify(micBefore)} && (v === 'true' ? 'ligado' : 'mudo'); })()`, "Ctrl+D (A)", 5000);
+  await a.press("d", "KeyD", 68, 2);
+  await waitFor(a, `${mic}.getAttribute('aria-pressed') === ${JSON.stringify(micBefore)}`, "Ctrl+D de novo (A)", 5000);
   // Ata: o Dino liga; os dois veem o aviso. Na chamada o supressor de ruído corta os bipes do
   // microfone falso, então a fala da ata vem pela conversa escrita (que também entra nela).
   await waitFor(a, click("Ata"), "ligar a ata (A)");

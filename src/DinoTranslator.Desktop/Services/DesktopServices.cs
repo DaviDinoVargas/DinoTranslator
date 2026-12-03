@@ -48,6 +48,7 @@ public static class DesktopServices
         services.AddSingleton<Plus.IRelayProvider, Plus.PlusRelay>();
         services.AddSingleton<Plus.ICallSignaling>(provider => provider.GetRequiredService<Plus.PlusState>());
         services.AddSingleton<Plus.IPlusAccount>(provider => provider.GetRequiredService<Plus.PlusState>());
+        services.AddSingleton<Shortcuts>();
         services.AddScoped<Plus.DirectCalls>();
         services.AddSingleton<Plus.PlusGlossary>();
         services.AddSingleton<Translation.IGlossarySource>(provider => provider.GetRequiredService<Plus.PlusGlossary>());

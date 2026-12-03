@@ -6,6 +6,8 @@
 @inject AuthClient Auth
 @inject CallMinutesStore Minutes
 @inject NavigationManager Navigation
+@inject Shortcuts Keys
+@implements IDisposable
 
 @if (Settings.Mode == ConnectionMode.Code)
 {
@@ -111,6 +113,7 @@
 
         <p class="home__footer">
           <Icon Name="cadeado" Class="icon--inline" />Cifrada de ponta a ponta, sem servidor no meio.
+          <button type="button" class="link-button" @onclick="@(() => Keys.Raise(ShortcutCommand.Help))">Atalhos (F1)</button>
           <button type="button" class="link-button" @onclick="@(() => Navigation.NavigateTo("/licencas"))">Licenças</button>
         </p>
       }
@@ -120,6 +123,19 @@
 
 @code {
     private bool _editing;
+
+    protected override void OnInitialized() => Keys.Pressed += OnShortcut;
+
+    /// <summary>Ctrl+N: chamada nova (com o perfil pronto, como o botão).</summary>
+    private void OnShortcut(ShortcutCommand command)
+    {
+        if (command == ShortcutCommand.NewCall && Profiles.Current is not null && !_editing)
+        {
+            InvokeAsync(() => Navigation.NavigateTo("/chamada/convite"));
+        }
+    }
+
+    public void Dispose() => Keys.Pressed -= OnShortcut;
 
     /// <summary>A configurada à mão vale primeiro; com a conta Plus aberta, a chamada tem a conexão garantida.</summary>
     private string ConnectionName => Connection.Current.HasRelay

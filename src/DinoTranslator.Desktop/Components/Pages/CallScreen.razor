@@ -3,6 +3,7 @@
 @using DinoTranslator.Desktop.Services.Audio
 @using DinoTranslator.Shared.Call
 @inject CallSession Call
+@inject Shortcuts Keys
 @inject AuthClient Auth
 @inject ProfileStore Profiles
 @inject NavigationManager Navigation
@@ -319,7 +320,37 @@
             return;
         }
         Call.Changed += OnCallChanged;
+        Keys.Pressed += OnShortcut;
     }
+
+    /// <summary>Atalhos da chamada: fazem o mesmo que o botão, e só quando o botão está liberado.</summary>
+    private void OnShortcut(ShortcutCommand command) => InvokeAsync(async () =>
+    {
+        switch (command)
+        {
+            case ShortcutCommand.Microphone when Live && _hasMicrophone:
+                await ToggleMicrophoneAsync();
+                break;
+            case ShortcutCommand.Camera when Live && _hasCamera:
+                await ToggleCameraAsync();
+                break;
+            case ShortcutCommand.Sound when Live:
+                await ToggleSoundAsync();
+                break;
+            case ShortcutCommand.Screen when Live:
+                await ToggleScreenAsync();
+                break;
+            case ShortcutCommand.Conversation:
+                _conversation = !_conversation;
+                break;
+            case ShortcutCommand.HangUp when Call.Stage is not CallStage.Idle:
+                await HangUpAsync();
+                return;
+            default:
+                return;
+        }
+        StateHasChanged();
+    });
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -451,5 +482,9 @@
         }
     });
 
-    public void Dispose() => Call.Changed -= OnCallChanged;
+    public void Dispose()
+    {
+        Call.Changed -= OnCallChanged;
+        Keys.Pressed -= OnShortcut;
+    }
 }

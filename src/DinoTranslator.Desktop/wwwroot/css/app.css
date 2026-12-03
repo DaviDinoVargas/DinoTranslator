@@ -3030,6 +3030,43 @@ h2.handshake__step {
   font-size: 13px;
 }
 
+/* Lista dos atalhos de teclado (F1). */
+.shortcuts {
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
+.shortcuts__where {
+  margin-top: 4px;
+  color: var(--texto-2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.shortcuts__list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 14px;
+}
+
+.shortcuts__list dt {
+  display: flex;
+  gap: 4px;
+}
+
+kbd {
+  padding: 2px 7px;
+  border: 1px solid var(--vidro-borda);
+  border-radius: 6px;
+  background: var(--vidro-2);
+  font: 600 12px/1.5 inherit;
+  white-space: nowrap;
+}
+
 /* Atas: as falas com a tradução embaixo; dá para marcar trechos e copiar. */
 .minutes {
   width: min(760px, 100%);
