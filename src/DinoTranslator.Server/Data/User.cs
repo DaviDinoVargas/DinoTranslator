@@ -33,6 +33,9 @@ public sealed class User
     /// <summary>Até quando o Plus vale; <c>null</c> = sem prazo.</summary>
     public DateTime? PlanExpiresAtUtc { get; set; }
 
+    /// <summary>Foto da conta (versão paga): id novo a cada troca, que também é o nome do arquivo.</summary>
+    public Guid? AvatarId { get; set; }
+
     /// <summary>Conta suspensa pelo dono do servidor: não entra e perde as sessões abertas.</summary>
     public DateTime? DisabledAtUtc { get; set; }
 

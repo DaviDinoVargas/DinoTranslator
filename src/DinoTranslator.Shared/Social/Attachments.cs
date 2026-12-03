@@ -22,6 +22,13 @@ public sealed record AttachmentInfo(Guid Id, string FileName, string ContentType
 /// <summary>Quanto da cota de arquivos a conta usa, a cota e o maior arquivo aceito, em bytes.</summary>
 public sealed record StorageInfo(long Used, long Quota, long MaxFileSize);
 
+public static class AvatarLimits
+{
+    /// <summary>O app manda 256×256 em JPEG (dá uns 20 KB); o servidor aceita até 256 KB.</summary>
+    public const int MaxBytes = 256 * 1024;
+    public const int Size = 256;
+}
+
 public static class AttachmentLimits
 {
     public const int MaxPerMessage = 10;

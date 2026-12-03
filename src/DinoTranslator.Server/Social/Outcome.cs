@@ -52,7 +52,7 @@ public static class Text
         return clean.Length is > 0 and <= SocialLimits.MaxMessageLength && !string.IsNullOrWhiteSpace(clean) ? clean : null;
     }
 
-    public static UserSummary Summary(User user) => new(user.Id, user.UserName, user.DisplayName, user.Language);
+    public static UserSummary Summary(User user) => new(user.Id, user.UserName, user.DisplayName, user.Language, user.AvatarId);
 
     public static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 }

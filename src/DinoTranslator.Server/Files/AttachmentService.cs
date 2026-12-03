@@ -200,6 +200,17 @@ public sealed class AttachmentService(AppDbContext db, SocialAccess access, Atta
                 removed++;
             }
         }
+        // Fotos de conta que ninguém usa mais (conta apagada pelo dono do servidor).
+        foreach (var batch in store.AvatarsOlderThan(now - TimeSpan.FromHours(1)).Chunk(500))
+        {
+            var ids = batch.Select(b => (Guid?)b.Id).ToList();
+            var used = (await db.Users.AsNoTracking().Where(u => ids.Contains(u.AvatarId)).Select(u => u.AvatarId!.Value).ToListAsync(cancellationToken)).ToHashSet();
+            foreach (var (id, path) in batch.Where(b => !used.Contains(b.Id)))
+            {
+                AttachmentStore.DeleteFile(path);
+                removed++;
+            }
+        }
         if (removed > 0)
         {
             logger.LogInformation("Limpeza de anexos: {Removidos} arquivos apagados.", removed);

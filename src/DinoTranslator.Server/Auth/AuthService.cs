@@ -203,7 +203,7 @@ public sealed class AuthService(
 
     public static UserProfile ToProfile(User user) =>
         new(user.Id, user.UserName, user.DisplayName, user.Language, user.Gender, user.Plan,
-            user.PlanExpiresAtUtc is { } until ? new DateTimeOffset(until, TimeSpan.Zero) : null);
+            user.PlanExpiresAtUtc is { } until ? new DateTimeOffset(until, TimeSpan.Zero) : null, user.AvatarId);
 
     private void RegisterFailure(User user, DateTime now)
     {
