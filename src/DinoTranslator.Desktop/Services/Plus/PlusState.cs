@@ -10,7 +10,19 @@ namespace DinoTranslator.Desktop.Services.Plus;
 /// <summary>Mensagens já carregadas de um canal, da mais antiga para a mais nova.</summary>
 public sealed class ChannelMessages
 {
-    public List<MessageInfo> Items { get; } = [];
+    private readonly List<MessageInfo> _items = [];
+
+    /// <summary>
+    /// Um retrato da lista: a tela percorre sem trava enquanto o tempo real (em outra thread) troca
+    /// por um retrato novo. Só o <see cref="PlusState"/> muda a lista, sempre dentro da trava dele.
+    /// </summary>
+    public IReadOnlyList<MessageInfo> Items { get; private set; } = [];
+
+    internal void Change(Action<List<MessageInfo>> change)
+    {
+        change(_items);
+        Items = [.. _items];
+    }
 
     public bool HasMore { get; set; } = true;
 
@@ -451,7 +463,7 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
             messages.Loading = false;
             if (page.Value is { } value)
             {
-                messages.Items.InsertRange(0, value.Messages.Where(m => messages.Items.All(x => x.Id != m.Id)).OrderBy(m => m.Id));
+                messages.Change(items => items.InsertRange(0, value.Messages.Where(m => items.All(x => x.Id != m.Id)).OrderBy(m => m.Id)));
                 messages.HasMore = value.HasMore;
                 messages.Loaded = true;
             }
@@ -690,16 +702,19 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
         lock (_lock)
         {
             var messages = Messages(message.ChannelId);
-            var index = messages.Items.FindIndex(m => m.Id == message.Id);
-            if (index >= 0)
+            messages.Change(items =>
             {
-                messages.Items[index] = message;
-            }
-            else if (messages.Loaded)
-            {
-                messages.Items.Add(message);
-                messages.Items.Sort((a, b) => a.Id.CompareTo(b.Id));
-            }
+                var index = items.FindIndex(m => m.Id == message.Id);
+                if (index >= 0)
+                {
+                    items[index] = message;
+                }
+                else if (messages.Loaded)
+                {
+                    items.Add(message);
+                    items.Sort((a, b) => a.Id.CompareTo(b.Id));
+                }
+            });
             BumpChannel(message.ChannelId, message.Id);
         }
         Notify();
@@ -709,12 +724,14 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
     {
         lock (_lock)
         {
-            var messages = Messages(channelId);
-            var index = messages.Items.FindIndex(m => m.Id == messageId);
-            if (index >= 0)
+            Messages(channelId).Change(items =>
             {
-                messages.Items[index] = messages.Items[index] with { Reactions = reactions };
-            }
+                var index = items.FindIndex(m => m.Id == messageId);
+                if (index >= 0)
+                {
+                    items[index] = items[index] with { Reactions = reactions };
+                }
+            });
         }
         Notify();
     }
@@ -723,12 +740,14 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
     {
         lock (_lock)
         {
-            var messages = Messages(channelId);
-            var index = messages.Items.FindIndex(m => m.Id == messageId);
-            if (index >= 0)
+            Messages(channelId).Change(items =>
             {
-                messages.Items[index] = messages.Items[index] with { Content = string.Empty, Deleted = true, Reactions = [], Pinned = false };
-            }
+                var index = items.FindIndex(m => m.Id == messageId);
+                if (index >= 0)
+                {
+                    items[index] = items[index] with { Content = string.Empty, Deleted = true, Reactions = [], Pinned = false, Attachments = [] };
+                }
+            });
         }
         Notify();
     }
