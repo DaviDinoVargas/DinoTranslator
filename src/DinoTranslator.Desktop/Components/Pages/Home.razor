@@ -7,6 +7,7 @@
 @inject CallMinutesStore Minutes
 @inject NavigationManager Navigation
 @inject Shortcuts Keys
+@inject PreferencesStore Preferences
 @implements IDisposable
 
 @if (Settings.Mode == ConnectionMode.Code)
@@ -103,6 +104,12 @@
               <Icon Name="seta" />
             </button>
           }
+          <button type="button" class="setting-row" @onclick="@(() => Navigation.NavigateTo("/configuracoes/aparencia"))">
+            <span class="setting-row__icon setting-row__icon--laranja"><Icon Name="tema" /></span>
+            <span class="setting-row__label">Aparência</span>
+            <span class="setting-row__value">@ThemeName</span>
+            <Icon Name="seta" />
+          </button>
           <button type="button" class="setting-row" @onclick="@(() => Navigation.NavigateTo("/configuracoes/conexao"))">
             <span class="setting-row__icon setting-row__icon--indigo"><Icon Name="rede" /></span>
             <span class="setting-row__label">Conexão</span>
@@ -123,6 +130,13 @@
 
 @code {
     private bool _editing;
+
+    /// <summary>O tema vale com a conta Plus; sem ela, o padrão.</summary>
+    private string ThemeName => Auth.CurrentUser is not { Plan: DinoTranslator.Shared.Auth.AccountPlan.Plus or DinoTranslator.Shared.Auth.AccountPlan.Pro }
+        ? "Padrão"
+        : Preferences.Current.Theme == DinoTranslator.Shared.Social.PreferenceLimits.CustomTheme
+            ? "Sua cor"
+            : Themes.Find(Preferences.Current.Theme)?.Name ?? "Padrão";
 
     protected override void OnInitialized() => Keys.Pressed += OnShortcut;
 

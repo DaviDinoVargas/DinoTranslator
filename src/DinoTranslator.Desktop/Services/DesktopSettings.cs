@@ -45,6 +45,9 @@ public sealed record DesktopSettings(ConnectionMode Mode, Uri? ServerUri, string
     /// <summary>Endereço do servidor da versão Plus, escolhido no app.</summary>
     public string PlusServerFile => Path.Combine(DataFolder, "plus-servidor.json");
 
+    /// <summary>Preferências da versão paga (tema e, depois, as de cada conversa).</summary>
+    public string PreferencesFile => Path.Combine(DataFolder, "preferencias.json");
+
     public static DesktopSettings Load()
     {
         var dataFolder = Path.Combine(
