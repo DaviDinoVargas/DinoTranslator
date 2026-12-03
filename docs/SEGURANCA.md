@@ -118,6 +118,8 @@ Controles do servidor da versão paga (contas, grupos, chat e chamadas em grupo)
 - Quem sai ou é removido de um grupo é tirado na hora dos grupos do SignalR em todas as instâncias: não recebe mais nada dele.
 - A antiga sala de duas pessoas foi removida: num servidor com muitas contas ela mandaria presença e sinais à conta errada.
 - Glossário pessoal (só a própria conta lê e muda) e do grupo (membros leem, só administradores mudam): até 200 e 300 termos, cada termo e tradução com até 60 caracteres, sem caracteres de controle e sem repetir; idioma da tradução só da lista. A lista é trocada inteira numa transação. No app, o glossário só troca termos por marcadores antes da tradução local; se um marcador não volta intacto, a frase é traduzida sem ele.
+- Preferências da conta (tema e ajustes por conversa): só a própria conta lê e muda; o servidor valida tema, cor (#rrggbb), idiomas e avisos, aceita até 500 conversas e 64 KB (com um limite de tamanho do corpo na rota) e avisa só os aparelhos da conta. A cor só vira variável de CSS no app depois de validada, e o app nunca aplica estilo vindo de texto livre.
+- Conversas lidas: a marca só avança, não passa da última mensagem e exige poder ler a conversa (quem saiu do grupo não marca nem vê as do grupo). A lista volta só as conversas que a conta lê hoje. Limite próprio de 120 marcações por minuto por conta; o app junta as marcações antes de mandar.
 
 ### 5.3 Chamada 1:1 pela conta
 

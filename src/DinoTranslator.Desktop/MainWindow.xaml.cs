@@ -18,6 +18,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         _titleBar = services.GetRequiredService<TitleBarState>();
         services.GetRequiredService<WindowAttention>().Attach(this);
+        // Começa a acompanhar a conta antes da interface abrir (a sessão Plus pode ligar logo).
+        services.GetRequiredService<Services.Plus.PreferencesSync>();
 
         var webView = new BlazorWebView { HostPage = @"wwwroot\index.html", Services = services };
         webView.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = typeof(Routes) });

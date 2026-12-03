@@ -93,3 +93,57 @@ public sealed class ThemesTests
         throw new InvalidOperationException("Pasta do repositório não encontrada.");
     }
 }
+
+/// <summary>O que fica guardado para a sincronização: mudança pendente e de que conta são as preferências.</summary>
+public sealed class PreferencesStoreTests : IDisposable
+{
+    private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("dino-pref-");
+
+    private string Path => System.IO.Path.Combine(_folder.FullName, "preferencias.json");
+
+    public void Dispose() => _folder.Delete(true);
+
+    [Fact]
+    public void Mudanca_aqui_fica_pendente_ate_o_servidor_guardar()
+    {
+        var store = new PreferencesStore(Path);
+        var account = Guid.NewGuid();
+        store.Save(new UserPreferences("aurora"));
+        Assert.True(new PreferencesStore(Path).Pending);
+
+        store.Synced(account);
+        var reopened = new PreferencesStore(Path);
+        Assert.False(reopened.Pending);
+        Assert.Equal(account, reopened.Account);
+        Assert.Equal("aurora", reopened.Current.Theme);
+    }
+
+    [Fact]
+    public void Vindo_do_servidor_vale_aqui_e_so_avisa_se_mudou()
+    {
+        var store = new PreferencesStore(Path);
+        var account = Guid.NewGuid();
+        var changes = 0;
+        store.Changed += () => changes++;
+
+        store.Adopt(new UserPreferences("sakura"), account);
+        store.Adopt(new UserPreferences("sakura"), account);
+        store.Adopt(new UserPreferences("inventado"), account);
+
+        Assert.Equal(1, changes);
+        Assert.Equal("sakura", new PreferencesStore(Path).Current.Theme);
+        Assert.False(store.Pending);
+    }
+
+    [Fact]
+    public void Arquivo_da_primeira_versao_e_lido_e_sobe_na_proxima_sincronizacao()
+    {
+        File.WriteAllText(Path, """{"theme":"grafite","accent":null}""");
+
+        var store = new PreferencesStore(Path);
+
+        Assert.Equal("grafite", store.Current.Theme);
+        Assert.True(store.Pending);
+        Assert.Null(store.Account);
+    }
+}

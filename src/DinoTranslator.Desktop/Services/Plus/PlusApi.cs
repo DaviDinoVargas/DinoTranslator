@@ -76,6 +76,16 @@ public sealed class PlusApi(PlusHttp plus, AuthClient auth)
     public Task<ApiResult<List<GlossaryEntry>>> SetGroupGlossaryAsync(Guid groupId, IReadOnlyList<GlossaryEntry> entries) =>
         SendAsync<List<GlossaryEntry>>(HttpMethod.Put, SocialRoutes.GroupGlossary(groupId), new GlossaryRequest(entries));
 
+    public Task<ApiResult<PreferencesInfo>> PreferencesAsync() => SendAsync<PreferencesInfo>(HttpMethod.Get, SocialRoutes.Preferences);
+
+    public Task<ApiResult<PreferencesInfo>> SetPreferencesAsync(UserPreferences preferences) =>
+        SendAsync<PreferencesInfo>(HttpMethod.Put, SocialRoutes.Preferences, preferences);
+
+    public Task<ApiResult<List<ChannelRead>>> ReadsAsync() => SendAsync<List<ChannelRead>>(HttpMethod.Get, SocialRoutes.Reads);
+
+    public Task<ApiResult<ChannelRead>> MarkReadAsync(Guid channelId, long lastMessageId) =>
+        SendAsync<ChannelRead>(HttpMethod.Put, SocialRoutes.ChannelRead(channelId), new ReadRequest(lastMessageId));
+
     public Task<ApiResult<List<FriendInfo>>> FriendsAsync() => SendAsync<List<FriendInfo>>(HttpMethod.Get, SocialRoutes.Friends);
 
     public Task<ApiResult<FriendInfo>> AddFriendAsync(string userName) => SendAsync<FriendInfo>(HttpMethod.Post, SocialRoutes.Friends, new FriendRequest(userName));

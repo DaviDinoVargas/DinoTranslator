@@ -84,6 +84,24 @@ namespace DinoTranslator.Server.Data.Migrations
                     b.ToTable("Channels");
                 });
 
+            modelBuilder.Entity("DinoTranslator.Server.Data.ChannelReadMark", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("LastReadId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("UserId", "ChannelId");
+
+                    b.HasIndex("ChannelId");
+
+                    b.ToTable("ChannelReads");
+                });
+
             modelBuilder.Entity("DinoTranslator.Server.Data.Friendship", b =>
                 {
                     b.Property<Guid>("LowId")
@@ -406,6 +424,24 @@ namespace DinoTranslator.Server.Data.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("DinoTranslator.Server.Data.UserPreferenceRecord", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasMaxLength(65536)
+                        .HasColumnType("character varying(65536)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("UserPreferences");
+                });
+
             modelBuilder.Entity("DinoTranslator.Server.Data.Block", b =>
                 {
                     b.HasOne("DinoTranslator.Server.Data.User", null)
@@ -427,6 +463,21 @@ namespace DinoTranslator.Server.Data.Migrations
                         .WithMany()
                         .HasForeignKey("GroupId")
                         .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("DinoTranslator.Server.Data.ChannelReadMark", b =>
+                {
+                    b.HasOne("DinoTranslator.Server.Data.Channel", null)
+                        .WithMany()
+                        .HasForeignKey("ChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DinoTranslator.Server.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("DinoTranslator.Server.Data.Friendship", b =>
@@ -539,6 +590,15 @@ namespace DinoTranslator.Server.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("DinoTranslator.Server.Data.UserPreferenceRecord", b =>
+                {
+                    b.HasOne("DinoTranslator.Server.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

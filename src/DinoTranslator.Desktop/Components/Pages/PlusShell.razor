@@ -45,11 +45,10 @@ else
       <span class="plus__rail-line" aria-hidden="true"></span>
       @foreach (var item in State.Groups)
       {
-        var details = State.Details(item.Id);
         <button type="button" class="rail-item @(State.SelectedGroup == item.Id ? "rail-item--on" : "")" title="@item.Name" aria-label="@($"Grupo {item.Name}")"
                 @onclick="() => State.SelectGroupAsync(item.Id)">
           <span class="rail-item__initials">@Initials(item.Name)</span>
-          @if (details is not null && details.Channels.Any(State.Unread))
+          @if (State.GroupUnread(item.Id))
           {
             <span class="rail-item__dot" aria-hidden="true"></span>
           }

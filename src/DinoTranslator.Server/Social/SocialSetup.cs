@@ -4,6 +4,7 @@ using DinoTranslator.Server.Auth;
 using DinoTranslator.Server.Infrastructure;
 using DinoTranslator.Server.Realtime;
 using DinoTranslator.Shared.Social;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace DinoTranslator.Server.Social;
@@ -12,6 +13,7 @@ public static class SocialSetup
 {
     public const string MessageRateLimit = "mensagens";
     public const string ActionRateLimit = "acoes";
+    public const string ReadRateLimit = "lidas";
 
     public static IServiceCollection AddSocial(this IServiceCollection services, IConfiguration configuration)
     {
@@ -20,6 +22,7 @@ public static class SocialSetup
         services.AddScoped<ChatService>();
         services.AddScoped<FriendService>();
         services.AddScoped<GlossaryService>();
+        services.AddScoped<PreferenceService>();
         services.AddSingleton<Notifier>();
         if (Scaling.HasRedis(configuration))
         {
@@ -40,6 +43,9 @@ public static class SocialSetup
                 "m:" + UserKey(context), _ => new SlidingWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromSeconds(10), SegmentsPerWindow = 5, QueueLimit = 0 }));
             limiter.AddPolicy(ActionRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
                 "a:" + UserKey(context), _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // Conversa lida: o app junta as marcações, mas trocar de conversa depressa gera várias.
+            limiter.AddPolicy(ReadRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
+                "l:" + UserKey(context), _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });
         return services;
     }
@@ -127,6 +133,20 @@ public static class SocialSetup
             (await glossary.GroupAsync(Me(user), groupId, ct)).ToResult());
         api.MapPut("/api/grupos/{groupId:guid}/glossario", async (Guid groupId, GlossaryRequest request, ClaimsPrincipal user, GlossaryService glossary, CancellationToken ct) =>
             (await glossary.SetGroupAsync(Me(user), groupId, request, ct)).ToResult()).RequireRateLimiting(ActionRateLimit);
+
+        // Sincronização entre aparelhos: preferências e até onde cada conversa foi lida.
+        api.MapGet(SocialRoutes.Preferences, async (ClaimsPrincipal user, PreferenceService preferences, CancellationToken ct) =>
+            Results.Ok(await preferences.GetAsync(Me(user), ct)));
+        api.MapPut(SocialRoutes.Preferences, async (UserPreferences request, ClaimsPrincipal user, PreferenceService preferences, CancellationToken ct) =>
+            (await preferences.SetAsync(Me(user), request, ct)).ToResult())
+            .RequireRateLimiting(ActionRateLimit)
+            .WithMetadata(new RequestSizeLimitAttribute(PreferenceLimits.MaxBytes * 2));
+        api.MapGet(SocialRoutes.Reads, async (ClaimsPrincipal user, PreferenceService preferences, CancellationToken ct) =>
+            Results.Ok(await preferences.ReadsAsync(Me(user), ct)));
+        api.MapPut("/api/canais/{channelId:guid}/lida", async (Guid channelId, ReadRequest request, ClaimsPrincipal user, PreferenceService preferences, CancellationToken ct) =>
+            (await preferences.MarkReadAsync(Me(user), channelId, request, ct)).ToResult())
+            .RequireRateLimiting(ReadRateLimit)
+            .WithMetadata(new RequestSizeLimitAttribute(1024));
         return app;
     }
 }
