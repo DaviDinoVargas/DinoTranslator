@@ -24,7 +24,13 @@ public sealed class ChannelMessages
 /// "digitando" e quem está em cada canal de voz. A conexão em tempo real (/hubs/app) mantém
 /// tudo atualizado; as telas só leem daqui e redesenham quando <see cref="Changed"/> avisa.
 /// </summary>
-public sealed class PlusState : IAsyncDisposable, ICallSignaling
+/// <summary>Se há uma conta Plus ou Pro aberta (o que é da versão paga aparece só com ela).</summary>
+public interface IPlusAccount
+{
+    bool Active { get; }
+}
+
+public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
 {
     private static readonly TimeSpan TypingShows = TimeSpan.FromSeconds(6);
     private static readonly TimeSpan TypingEvery = TimeSpan.FromSeconds(3);
@@ -74,6 +80,8 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling
     public bool Plus => Me is { Plan: AccountPlan.Plus or AccountPlan.Pro } me && (me.PlanExpiresAt is not { } until || until > _time.GetUtcNow());
 
     public bool Pro => Plus && Me is { Plan: AccountPlan.Pro };
+
+    bool IPlusAccount.Active => Plus;
 
     public bool Connected => _hub?.State == HubConnectionState.Connected;
 

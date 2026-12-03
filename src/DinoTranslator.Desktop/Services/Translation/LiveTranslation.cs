@@ -133,14 +133,16 @@ public sealed class LiveTranslation(ISpeechTranslationEngine engine, Profile me,
         var translate = Languages.NeedsTranslation(source, target);
         stream.Updated += update =>
         {
+            // Troca automática: a frase pode ter vindo no idioma de quem ouve (aí não há tradução).
+            var spoken = update.SourceLanguage ?? source;
             CaptionReady?.Invoke(new Caption(
                 owner,
                 generation == 0 ? $"s{update.Segment}" : $"s{generation}-{update.Segment}",
                 update.Revision,
-                source,
+                spoken,
                 Clean(update.SourceText),
                 target,
-                translate && update.TranslatedText is { } translated ? Clean(translated) : null,
+                translate && spoken != target && update.TranslatedText is { Length: > 0 } translated ? Clean(translated) : null,
                 update.Final,
                 time.GetUtcNow()));
             if (update.Timing is { } timing)

@@ -9,6 +9,10 @@ namespace DinoTranslator.Desktop.Services.Translation;
 public interface IRecognitionPart : IAsyncDisposable
 {
     Task<string> TranscribeAsync(float[] samples, bool final, CancellationToken cancellationToken);
+
+    /// <summary>Qual dos candidatos a fala está usando (e passa a reconhecer nele); null se não sabe.</summary>
+    Task<string?> DetectAsync(float[] samples, IReadOnlyList<string> candidates, CancellationToken cancellationToken) =>
+        Task.FromResult<string?>(null);
 }
 
 /// <summary>Tradução de texto, rápida (provisórias) ou cuidadosa (final e chat).</summary>
@@ -23,13 +27,53 @@ internal sealed class WhisperCppPart(WhisperCppEngine engine, SpeechRecognizer r
     public Task<string> TranscribeAsync(float[] samples, bool final, CancellationToken cancellationToken) =>
         engine.TranscribeAsync(recognizer, samples, final && careful, cancellationToken);
 
+    public Task<string?> DetectAsync(float[] samples, IReadOnlyList<string> candidates, CancellationToken cancellationToken) =>
+        engine.DetectAsync(recognizer, samples, candidates, cancellationToken);
+
     public ValueTask DisposeAsync() => recognizer.DisposeAsync();
 }
 
 /// <summary>faster-whisper no motor auxiliar: o áudio vai em PCM 16 bits.</summary>
 internal sealed class FasterWhisperPart(PythonEngine python, string key, string language, string? prompt, bool careful) : IRecognitionPart
 {
+    /// <summary>O idioma em uso; a troca automática muda a cada frase.</summary>
+    private volatile string _language = language;
+
     public async Task<string> TranscribeAsync(float[] samples, bool final, CancellationToken cancellationToken)
+    {
+        var answer = await python.RunAsync("asr", key, new JsonObject
+        {
+            ["language"] = WhisperCppEngine.WhisperLanguage(_language),
+            ["audio"] = Pcm(samples),
+            ["beam"] = final && careful ? WhisperCppEngine.FinalBeamSize : 1,
+            ["prompt"] = prompt,
+        }, cancellationToken);
+        return WhisperCppEngine.RemoveArtifacts(answer["text"]?.GetValue<string>() ?? string.Empty);
+    }
+
+    public async Task<string?> DetectAsync(float[] samples, IReadOnlyList<string> candidates, CancellationToken cancellationToken)
+    {
+        var codes = candidates.Select(WhisperCppEngine.WhisperLanguage).Distinct().ToArray();
+        if (codes.Length < 2)
+        {
+            return null;
+        }
+        var answer = await python.RunAsync("asr", key, new JsonObject
+        {
+            ["audio"] = Pcm(samples),
+            ["candidates"] = new JsonArray([.. codes.Select(code => (JsonNode)code)]),
+        }, cancellationToken);
+        var detected = answer["language"]?.GetValue<string>();
+        if (candidates.FirstOrDefault(c => WhisperCppEngine.WhisperLanguage(c) == detected) is not { } found)
+        {
+            return null;
+        }
+        _language = found;
+        return found;
+    }
+
+    /// <summary>O áudio em PCM 16 bits (base64), com o mínimo que o Whisper pede.</summary>
+    private static string Pcm(float[] samples)
     {
         var padded = WhisperCppEngine.PadToMinimum(samples);
         var pcm = new byte[padded.Length * 2];
@@ -39,14 +83,7 @@ internal sealed class FasterWhisperPart(PythonEngine python, string key, string 
             pcm[i * 2] = (byte)value;
             pcm[(i * 2) + 1] = (byte)(value >> 8);
         }
-        var answer = await python.RunAsync("asr", key, new JsonObject
-        {
-            ["language"] = WhisperCppEngine.WhisperLanguage(language),
-            ["audio"] = Convert.ToBase64String(pcm),
-            ["beam"] = final && careful ? WhisperCppEngine.FinalBeamSize : 1,
-            ["prompt"] = prompt,
-        }, cancellationToken);
-        return WhisperCppEngine.RemoveArtifacts(answer["text"]?.GetValue<string>() ?? string.Empty);
+        return Convert.ToBase64String(pcm);
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -148,15 +185,28 @@ public sealed class ComposedSpeechTranslationEngine(SpeechEngineFactory parts, T
         {
             _recognition = recognition;
             _segmenter = new SpeechSegmenter(detector, choice.PauseMs);
-            Func<string, bool, CancellationToken, Task<string>>? translate = translation is null
+            var glossary = options.Glossary ?? Glossary.Empty;
+            // Troca automática: a frase pode vir em qualquer um dos dois idiomas da chamada.
+            var automatic = choice.AutoLanguage && translation is not null;
+            IReadOnlyList<string> candidates = [options.SourceLanguage, options.TargetLanguage];
+            Func<string, string?, bool, CancellationToken, Task<string>>? translate = translation is null
                 ? null
-                : options.Glossary is { IsEmpty: false } glossary
-                    ? (text, careful, token) => glossary.TranslateAsync(text, options.TargetLanguage,
-                        part => translation.TranslateAsync(part, options.SourceLanguage, options.TargetLanguage, careful, token))
-                    : (text, careful, token) => translation.TranslateAsync(text, options.SourceLanguage, options.TargetLanguage, careful, token);
+                : (text, language, careful, token) =>
+                {
+                    var source = language ?? options.SourceLanguage;
+                    if (source == options.TargetLanguage)
+                    {
+                        // Falou no idioma de quem ouve: não há o que traduzir.
+                        return Task.FromResult(string.Empty);
+                    }
+                    return glossary.IsEmpty
+                        ? translation.TranslateAsync(text, source, options.TargetLanguage, careful, token)
+                        : glossary.TranslateAsync(text, options.TargetLanguage, part => translation.TranslateAsync(part, source, options.TargetLanguage, careful, token));
+                };
             _pipeline = new SpeechPipeline(
                 (segment, token) => recognition.TranscribeAsync(segment.Samples, segment.Final, token),
                 translate,
+                automatic ? (segment, token) => recognition.DetectAsync(segment.Samples, candidates, token) : null,
                 carefulFinals: choice.Careful,
                 pauseMs: choice.PauseMs);
             _pipeline.Updated += update => Updated?.Invoke(update);

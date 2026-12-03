@@ -67,6 +67,36 @@ public sealed partial class WhisperCppEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// Troca automática de idioma: qual dos candidatos (os idiomas das duas pessoas) a frase está
+    /// falando. O reconhecedor passa a usar esse idioma. Null se não deu para dizer.
+    /// </summary>
+    public async Task<string?> DetectAsync(SpeechRecognizer recognizer, float[] samples, IReadOnlyList<string> candidates, CancellationToken cancellationToken)
+    {
+        var codes = candidates.Select(WhisperLanguage).Distinct().ToArray();
+        if (codes.Length < 2)
+        {
+            return null;
+        }
+        string? detected;
+        await RecognitionGate.WaitAsync(cancellationToken);
+        try
+        {
+            // Sem restringir: se a frase estiver numa terceira língua, nenhuma troca (fica o idioma do perfil).
+            (detected, _) = recognizer.For(final: false).DetectLanguageWithProbability(PadToMinimum(samples));
+        }
+        finally
+        {
+            RecognitionGate.Release();
+        }
+        if (candidates.FirstOrDefault(c => WhisperLanguage(c) == detected) is not { } language)
+        {
+            return null;
+        }
+        recognizer.UseLanguage(WhisperLanguage(language));
+        return language;
+    }
+
     public async Task<string> TranscribeAsync(SpeechRecognizer recognizer, float[] samples, bool final, CancellationToken cancellationToken)
     {
         var text = new StringBuilder();
@@ -207,6 +237,13 @@ public sealed class LocalSpeechRuntime : IDisposable
 public sealed class SpeechRecognizer(WhisperProcessor quick, WhisperProcessor careful) : IAsyncDisposable
 {
     public WhisperProcessor For(bool final) => final ? careful : quick;
+
+    /// <summary>Os dois passam a reconhecer neste idioma (código do Whisper).</summary>
+    public void UseLanguage(string whisperLanguage)
+    {
+        quick.ChangeLanguage(whisperLanguage);
+        careful.ChangeLanguage(whisperLanguage);
+    }
 
     public async ValueTask DisposeAsync()
     {

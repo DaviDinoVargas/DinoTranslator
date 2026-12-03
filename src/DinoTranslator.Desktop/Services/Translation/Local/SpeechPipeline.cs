@@ -17,8 +17,13 @@ namespace DinoTranslator.Desktop.Services.Translation.Local;
 /// </summary>
 public sealed class SpeechPipeline : IAsyncDisposable
 {
+    /// <summary>Áudio mínimo para dizer o idioma de uma frase (troca automática).</summary>
+    public const int MinDetectSamples = 16000 * 8 / 10;
+
     private readonly Func<SpeechSegment, CancellationToken, Task<string>> _recognize;
-    private readonly Func<string, bool, CancellationToken, Task<string>>? _translate;
+    private readonly Func<string, string?, bool, CancellationToken, Task<string>>? _translate;
+    private readonly Func<SpeechSegment, CancellationToken, Task<string?>>? _detect;
+    private readonly Dictionary<int, string> _languages = [];
     private readonly Channel<SpeechSegment> _segments = Channel.CreateUnbounded<SpeechSegment>(new UnboundedChannelOptions { SingleReader = true });
     private readonly Channel<Job> _jobs = Channel.CreateUnbounded<Job>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
     private readonly CancellationTokenSource _stop = new();
@@ -49,9 +54,25 @@ public sealed class SpeechPipeline : IAsyncDisposable
         Func<string, bool, CancellationToken, Task<string>>? translate,
         bool carefulFinals = true,
         int pauseMs = 0)
+        : this(recognize, translate is null ? null : (text, _, careful, token) => translate(text, careful, token), null, carefulFinals, pauseMs)
+    {
+    }
+
+    /// <param name="translate">(texto, idioma detectado ou null, cuidadosa, cancelamento).</param>
+    /// <param name="detect">
+    /// Troca automática de idioma: diz o idioma da frase (no começo dela e de novo na final, com o
+    /// áudio todo) antes de reconhecer; null = idioma fixo.
+    /// </param>
+    public SpeechPipeline(
+        Func<SpeechSegment, CancellationToken, Task<string>> recognize,
+        Func<string, string?, bool, CancellationToken, Task<string>>? translate,
+        Func<SpeechSegment, CancellationToken, Task<string?>>? detect,
+        bool carefulFinals = true,
+        int pauseMs = 0)
     {
         _recognize = recognize;
         _translate = translate;
+        _detect = detect;
         _carefulFinals = carefulFinals;
         _pauseMs = pauseMs;
         _recognition = Task.Run(RecognizeLoopAsync);
@@ -124,6 +145,7 @@ public sealed class SpeechPipeline : IAsyncDisposable
                     continue;
                 }
                 var started = Stopwatch.GetTimestamp();
+                await DetectAsync(segment);
                 var text = await _recognize(segment, _stop.Token);
                 if (segment.Final)
                 {
@@ -154,7 +176,7 @@ public sealed class SpeechPipeline : IAsyncDisposable
                 }
                 // O texto aparece já, com a última tradução conhecida; a nova chega em seguida.
                 Emit(segment.Index, text, translation: null, final: false);
-                Post(new Job(segment.Index, text, segment.Final));
+                Post(new Job(segment.Index, text, segment.Final, LanguageOf(segment.Index)));
             }
         }
         catch (OperationCanceledException)
@@ -175,9 +197,44 @@ public sealed class SpeechPipeline : IAsyncDisposable
         }
         else
         {
-            Post(new Job(segment, text, Final: true));
+            Post(new Job(segment, text, Final: true, LanguageOf(segment)));
         }
     }
+
+    /// <summary>No começo da frase (com áudio suficiente) e na versão final, com ela inteira.</summary>
+    private async Task DetectAsync(SpeechSegment segment)
+    {
+        if (_detect is null || segment.Samples.Length < MinDetectSamples)
+        {
+            return;
+        }
+        bool known;
+        lock (_emit)
+        {
+            known = _languages.ContainsKey(segment.Index);
+        }
+        if (known && !segment.Final)
+        {
+            return;
+        }
+        if (await _detect(segment, _stop.Token) is { } language)
+        {
+            lock (_emit)
+            {
+                _languages[segment.Index] = language;
+            }
+        }
+    }
+
+    private string? LanguageOf(int segment)
+    {
+        lock (_emit)
+        {
+            return _languages.GetValueOrDefault(segment);
+        }
+    }
+
+    private static string JobKey(Job job) => $"{Key(job.Text)}\u0001{job.Language}";
 
     private void Post(Job job)
     {
@@ -191,7 +248,7 @@ public sealed class SpeechPipeline : IAsyncDisposable
             // texto (aí ela vira a final, pelo cache); senão é abandonada.
             lock (_emit)
             {
-                if (_inFlightText != (job.Segment, Key(job.Text)))
+                if (_inFlightText != (job.Segment, JobKey(job)))
                 {
                     _inFlight?.Cancel();
                 }
@@ -210,7 +267,7 @@ public sealed class SpeechPipeline : IAsyncDisposable
                 {
                     continue;
                 }
-                var key = Key(job.Text);
+                var key = JobKey(job);
                 var careful = job.Final && _carefulFinals;
                 var started = Stopwatch.GetTimestamp();
                 string translation;
@@ -229,7 +286,7 @@ public sealed class SpeechPipeline : IAsyncDisposable
                     }
                     try
                     {
-                        translation = await _translate!(job.Text, careful, attempt?.Token ?? _stop.Token);
+                        translation = await _translate!(job.Text, job.Language, careful, attempt?.Token ?? _stop.Token);
                     }
                     catch (OperationCanceledException) when (!_stop.IsCancellationRequested)
                     {
@@ -300,7 +357,8 @@ public sealed class SpeechPipeline : IAsyncDisposable
                 final ? text : _latestText.GetValueOrDefault(segment, text),
                 _translate is null ? null : _latestTranslation.GetValueOrDefault(segment),
                 final,
-                final ? Timing(segment) : null);
+                final ? Timing(segment) : null,
+                _languages.GetValueOrDefault(segment));
             Forget(segment);
         }
         Updated?.Invoke(update);
@@ -327,8 +385,9 @@ public sealed class SpeechPipeline : IAsyncDisposable
             _closedAt.Remove(old);
             _recognitionMs.Remove(old);
             _translationMs.Remove(old);
+            _languages.Remove(old);
         }
     }
 
-    private sealed record Job(int Segment, string Text, bool Final);
+    private sealed record Job(int Segment, string Text, bool Final, string? Language = null);
 }

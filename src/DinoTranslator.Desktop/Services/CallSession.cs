@@ -97,7 +97,8 @@ public sealed class CallSession(
     EngineChoiceStore? engineChoices = null,
     Plus.IRelayProvider? plusRelay = null,
     IGlossarySource? glossaries = null,
-    CallMinutesStore? minutes = null) : IAsyncDisposable
+    CallMinutesStore? minutes = null,
+    Plus.IPlusAccount? plusAccount = null) : IAsyncDisposable
 {
     /// <summary>Quanto a chamada espera pela retransmissão da conta Plus antes de seguir sem ela.</summary>
     private static readonly TimeSpan PlusRelayWait = TimeSpan.FromSeconds(3);
@@ -209,8 +210,12 @@ public sealed class CallSession(
     /// Troca a combinação de motores no meio da chamada: a tradução para, as peças que saem são
     /// liberadas e ela volta com as novas (os primeiros segundos carregam os modelos).
     /// </summary>
+    /// <summary>Troca automática de idioma: da versão paga, aparece com a conta Plus aberta.</summary>
+    public bool AutoLanguageAvailable => plusAccount?.Active == true;
+
     public async Task ChangeEnginesAsync(EngineChoice choice)
     {
+        choice = choice with { AutoLanguage = choice.AutoLanguage && AutoLanguageAvailable };
         if (Engines is null || choice == _engineChoice)
         {
             return;
@@ -1067,7 +1072,8 @@ public sealed class CallSession(
             stored.PauseMs,
             options.Recognizers.Contains(stored.Recognizer) ? stored.Recognizer : fallback.Recognizer,
             options.Translators.Contains(stored.Translator) ? stored.Translator : fallback.Translator,
-            stored.Careful);
+            stored.Careful,
+            AutoLanguage: stored.AutoLanguage && AutoLanguageAvailable);
         return _engineChoice;
     }
 
