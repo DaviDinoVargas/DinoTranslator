@@ -34,6 +34,11 @@ public sealed class Notifier(IHubContext<AppHub, IAppClient> hub, IPresenceStore
 
     public Task GroupGlossaryChangedAsync(Guid groupId) => hub.Clients.Group(GroupName(groupId)).GlossaryChanged(groupId);
 
+    /// <summary>Preferências e conversas lidas: os aparelhos da conta acompanham.</summary>
+    public Task PreferencesChangedAsync(Guid userId) => hub.Clients.User(userId.ToString()).PreferencesChanged();
+
+    public Task ReadChangedAsync(Guid userId, Guid channelId, long lastReadId) => hub.Clients.User(userId.ToString()).ReadChanged(channelId, lastReadId);
+
     public Task FriendsChangedAsync(params Guid[] userIds) => hub.Clients.Users(userIds.Select(u => u.ToString())).FriendsChanged();
 
     public Task DirectOpenedAsync(Guid userId, DirectInfo direct) => hub.Clients.User(userId.ToString()).DirectOpened(direct);

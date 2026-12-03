@@ -53,6 +53,7 @@ public static class DesktopServices
         services.AddSingleton<WindowAttention>();
         services.AddSingleton<IWindowAttention>(provider => provider.GetRequiredService<WindowAttention>());
         services.AddSingleton<Plus.MessageAlerts>();
+        services.AddSingleton<Plus.PreferencesSync>();
         services.AddScoped<Plus.DirectCalls>();
         services.AddSingleton<Plus.PlusGlossary>();
         services.AddSingleton<Translation.IGlossarySource>(provider => provider.GetRequiredService<Plus.PlusGlossary>());

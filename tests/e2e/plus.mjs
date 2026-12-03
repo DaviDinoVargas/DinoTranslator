@@ -1,5 +1,5 @@
-// Versão Plus de ponta a ponta (chamado por plus.ps1): node plus.mjs <portaDino> <portaAnna>
-const [portA, portB] = process.argv.slice(2).map(Number);
+// Versão Plus de ponta a ponta (chamado por plus.ps1): node plus.mjs <portaDino> <portaAnna> [<portaDinoOutroComputador>]
+const [portA, portB, portC] = process.argv.slice(2).map(Number);
 const password = process.env.E2E_SENHA;
 
 async function connect(port) {
@@ -292,6 +292,32 @@ try {
   result.tema_a = await waitFor(a, `getComputedStyle(document.documentElement).getPropertyValue('--azul').trim() === '#7a5af8' && 'ametista'`, "tema aplicado (A)", 5000);
   if (process.env.E2E_SHOTS) {
     await a.screenshot(`${process.env.E2E_SHOTS}-plus-tema-dino.png`);
+  }
+  // Outro computador do Dino (mesma conta, outra instância do servidor): o tema e os ajustes
+  // chegam, o que ele leu num computador conta como lido no outro, e as mudanças vão ao vivo.
+  if (portC) {
+    const c = await connect(portC);
+    try {
+      const accent = `getComputedStyle(document.documentElement).getPropertyValue('--azul').trim()`;
+      const dot = `document.querySelector('.rail-item[aria-label="Grupo Família"] .rail-item__dot')`;
+      await login(c, "dino");
+      result.tema_c = await waitFor(c, `${accent} === '#7a5af8' && 'ametista'`, "tema no outro computador (C)", 15000);
+      // O "Ninguém responde" do #geral o Dino ainda não leu: aparece como não lido aqui também.
+      result.nao_lida_c = await waitFor(c, `!!${dot} && 'não lida'`, "não lida no outro computador (C)", 15000);
+      await a.evaluate(`Blazor.navigateTo('/plus'); true`);
+      await waitFor(a, click("Grupo Família"), "abrir o grupo (A)", 15000);
+      result.lida_c = await waitFor(c, `!${dot} && 'lida'`, "lida em tempo real (C)", 15000);
+      await a.evaluate(`Blazor.navigateTo('/configuracoes/aparencia'); true`);
+      await waitFor(a, click("Tema Aurora"), "trocar o tema (A)", 15000);
+      result.tema_ao_vivo_c = await waitFor(c, `${accent} === '#0f9d7a' && 'aurora'`, "tema ao vivo (C)", 15000);
+      await waitFor(c, click("Grupo Família"), "abrir o grupo (C)");
+      result.ajuste_c = await waitFor(c, `(() => { const m = ${messages}.find(m => m.texto === 'Alguém aí?'); return m && !m.original ? 'sem tradução' : null; })()`, "ajuste da conversa (C)", 15000);
+      if (process.env.E2E_SHOTS) {
+        await c.screenshot(`${process.env.E2E_SHOTS}-plus-outro-computador.png`);
+      }
+    } finally {
+      c.close();
+    }
   }
   if (result.mesmo_codigo !== digitsA) {
     throw new Error("códigos de segurança diferentes");

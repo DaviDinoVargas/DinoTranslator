@@ -97,7 +97,10 @@ public static class Themes
     }
 }
 
-/// <summary>As preferências guardadas neste computador (preferencias.json).</summary>
+/// <summary>
+/// As preferências guardadas neste computador (preferencias.json). <see cref="Pending"/> diz que a
+/// última mudança ainda não chegou ao servidor; <see cref="Account"/>, de que conta elas são.
+/// </summary>
 public sealed class PreferencesStore
 {
     private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
@@ -107,13 +110,19 @@ public sealed class PreferencesStore
     public PreferencesStore(string path)
     {
         _path = path;
-        Current = Load();
+        (Current, Pending, Account) = Load();
     }
 
+    /// <summary>Mudou (aqui ou vindo de outro aparelho).</summary>
     public event Action? Changed;
 
     public UserPreferences Current { get; private set; }
 
+    public bool Pending { get; private set; }
+
+    public Guid? Account { get; private set; }
+
+    /// <summary>A pessoa mudou algo neste computador.</summary>
     public void Save(UserPreferences preferences)
     {
         if (PreferenceLimits.Validate(preferences) is { } error)
@@ -121,28 +130,73 @@ public sealed class PreferencesStore
             throw new ArgumentException(error, nameof(preferences));
         }
         Current = preferences;
+        Pending = true;
+        Write();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Veio do servidor (outro aparelho da conta): passa a valer aqui.</summary>
+    public void Adopt(UserPreferences preferences, Guid account)
+    {
+        if (PreferenceLimits.Validate(preferences) is not null)
+        {
+            return;
+        }
+        var changed = !preferences.SameAs(Current);
+        Current = preferences;
+        Pending = false;
+        Account = account;
+        Write();
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>O servidor guardou o que está aqui.</summary>
+    public void Synced(Guid account)
+    {
+        Pending = false;
+        Account = account;
+        Write();
+    }
+
+    private sealed record Stored(UserPreferences? Preferences, bool Pending, Guid? Account);
+
+    private void Write()
+    {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(_path, System.Text.Json.JsonSerializer.Serialize(preferences, Json));
+            File.WriteAllText(_path, System.Text.Json.JsonSerializer.Serialize(new Stored(Current, Pending, Account), Json));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Vale até fechar o app.
         }
-        Changed?.Invoke();
     }
 
-    private UserPreferences Load()
+    private (UserPreferences, bool, Guid?) Load()
     {
         try
         {
-            var stored = File.Exists(_path) ? System.Text.Json.JsonSerializer.Deserialize<UserPreferences>(File.ReadAllText(_path), Json) : null;
-            return stored is not null && PreferenceLimits.Validate(stored) is null ? stored : UserPreferences.Default;
+            if (!File.Exists(_path))
+            {
+                return (UserPreferences.Default, false, null);
+            }
+            var text = File.ReadAllText(_path);
+            using var document = System.Text.Json.JsonDocument.Parse(text);
+            // A primeira versão guardava só as preferências (sem o envelope).
+            var stored = document.RootElement.TryGetProperty("preferences", out _)
+                ? System.Text.Json.JsonSerializer.Deserialize<Stored>(text, Json)
+                : new Stored(System.Text.Json.JsonSerializer.Deserialize<UserPreferences>(text, Json), true, null);
+            return stored?.Preferences is { } preferences && PreferenceLimits.Validate(preferences) is null
+                ? (preferences, stored.Pending, stored.Account)
+                : (UserPreferences.Default, false, null);
         }
-        catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            return UserPreferences.Default;
+            return (UserPreferences.Default, false, null);
         }
     }
 }

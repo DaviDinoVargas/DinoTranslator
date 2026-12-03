@@ -30,6 +30,9 @@ public static class SocialRoutes
     public const string Search = "/api/busca";
     public const string Glossary = "/api/glossario";
     public static string GroupGlossary(Guid id) => $"/api/grupos/{id}/glossario";
+    public const string Preferences = "/api/eu/preferencias";
+    public const string Reads = "/api/eu/lidas";
+    public static string ChannelRead(Guid id) => $"/api/canais/{id}/lida";
     public const string LiveKitWebhook = "/api/livekit/webhook";
 }
 
@@ -175,7 +178,25 @@ public interface IAppClient
 
     /// <summary>O glossário mudou: o pessoal (null, de outro aparelho da conta) ou o do grupo.</summary>
     Task GlossaryChanged(Guid? groupId);
+
+    /// <summary>As preferências da conta mudaram (num dos aparelhos dela): o app pede de novo.</summary>
+    Task PreferencesChanged();
+
+    /// <summary>A conta leu a conversa até esta mensagem (num dos aparelhos dela).</summary>
+    Task ReadChanged(Guid channelId, long lastReadId);
 }
+
+/// <summary>As preferências guardadas no servidor; null se a conta ainda não guardou nenhuma.</summary>
+public sealed record PreferencesInfo(UserPreferences? Preferences, DateTimeOffset? UpdatedAt);
+
+/// <summary>Até onde a conta leu uma conversa.</summary>
+public sealed record ReadRequest(long LastMessageId);
+
+/// <summary>
+/// Uma conversa da conta (canal de texto de um grupo dela ou conversa direta): até onde ela leu
+/// (0 se nunca abriu em nenhum aparelho) e a última mensagem, para mostrar o que não foi lido.
+/// </summary>
+public sealed record ChannelRead(Guid ChannelId, long LastReadId, Guid? GroupId = null, long LastMessageId = 0);
 
 /// <summary>
 /// Termo do glossário (nomes, marcas, jargão): o reconhecimento de fala recebe a lista como dica e

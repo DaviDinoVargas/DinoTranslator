@@ -43,6 +43,19 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
     private readonly Dictionary<Guid, GroupDetails> _details = [];
     private readonly Dictionary<Guid, ChannelMessages> _messages = [];
     private readonly Dictionary<Guid, long> _read = [];
+
+    /// <summary>Até onde a conta leu cada conversa, segundo o servidor (vale em todos os aparelhos).</summary>
+    private readonly Dictionary<Guid, long> _serverRead = [];
+
+    /// <summary>As conversas da conta segundo o servidor: grupo (null na direta) e última mensagem.</summary>
+    private readonly Dictionary<Guid, (Guid? GroupId, long Last)> _conversations = [];
+
+    /// <summary>Marcações de lida ainda não mandadas ao servidor.</summary>
+    private readonly Dictionary<Guid, long> _readReports = [];
+
+    private static readonly TimeSpan ReadReportDelay = TimeSpan.FromSeconds(1.5);
+
+    private ITimer? _readTimer;
     private readonly Dictionary<Guid, bool> _online = [];
     private readonly Dictionary<Guid, Dictionary<Guid, DateTimeOffset>> _typing = [];
     private readonly Dictionary<Guid, IReadOnlyList<Guid>> _voice = [];
@@ -72,6 +85,9 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
 
     /// <summary>Glossário mudou no servidor: o pessoal (null) ou o de um grupo.</summary>
     public event Action<Guid?>? GlossaryChanged;
+
+    /// <summary>As preferências da conta mudaram em outro aparelho.</summary>
+    public event Action? PreferencesChanged;
 
     /// <summary>Mensagem nova chegou pelo tempo real (para os avisos).</summary>
     public event Action<MessageInfo>? MessageArrived;
@@ -146,6 +162,20 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
     }
 
     /// <summary>Canal com mensagem nova desde a última vez que a pessoa o abriu.</summary>
+    /// <summary>Algum canal de texto do grupo tem mensagem que a conta ainda não leu (em nenhum aparelho).</summary>
+    public bool GroupUnread(Guid groupId)
+    {
+        if (Details(groupId) is { } details && details.Channels.Any(Unread))
+        {
+            return true;
+        }
+        lock (_lock)
+        {
+            return _conversations.Any(c => c.Value.GroupId == groupId && c.Key != SelectedChannel &&
+                c.Value.Last > _read.GetValueOrDefault(c.Key, long.MaxValue));
+        }
+    }
+
     public bool Unread(ChannelInfo channel)
     {
         lock (_lock)
@@ -280,11 +310,25 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
 
     private async Task RefreshListsAsync()
     {
+        var reads = await _api.ReadsAsync();
         var groups = await _api.MyGroupsAsync();
         var friends = await _api.FriendsAsync();
         var directs = await _api.DirectsAsync();
         lock (_lock)
         {
+            // Até onde a conta leu em qualquer aparelho: o que chegou depois aparece como não lido.
+            // Nunca aberta em nenhum aparelho (marca 0): conta como lida até onde já estava.
+            foreach (var read in reads.Value ?? [])
+            {
+                _conversations[read.ChannelId] = (read.GroupId, Math.Max(read.LastMessageId, _conversations.GetValueOrDefault(read.ChannelId).Last));
+                if (read.LastReadId <= 0)
+                {
+                    _read.TryAdd(read.ChannelId, read.LastMessageId);
+                    continue;
+                }
+                _serverRead[read.ChannelId] = Math.Max(_serverRead.GetValueOrDefault(read.ChannelId), read.LastReadId);
+                _read[read.ChannelId] = Math.Max(_read.GetValueOrDefault(read.ChannelId), read.LastReadId);
+            }
             Groups = groups.Value ?? Groups;
             Friends = friends.Value ?? Friends;
             Directs = directs.Value ?? Directs;
@@ -295,7 +339,7 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
             foreach (var direct in Directs)
             {
                 _online[direct.Other.Id] = direct.Online;
-                _read.TryAdd(direct.Channel.Id, direct.Channel.LastMessageId);
+                _read.TryAdd(direct.Channel.Id, ReadMark(direct.Channel));
             }
         }
         Problem = groups.Error ?? friends.Error ?? directs.Error;
@@ -324,7 +368,7 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
             }
             foreach (var channel in value.Channels)
             {
-                _read.TryAdd(channel.Id, channel.LastMessageId);
+                _read.TryAdd(channel.Id, ReadMark(channel));
             }
         }
         foreach (var voice in value.Channels.Where(c => c.Kind == ChannelKind.Voice))
@@ -629,6 +673,16 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
         });
         hub.On<CallSignalInfo>(nameof(IAppClient.DirectCall), signal => CallSignalReceived?.Invoke(signal));
         hub.On<Guid?>(nameof(IAppClient.GlossaryChanged), groupId => GlossaryChanged?.Invoke(groupId));
+        hub.On(nameof(IAppClient.PreferencesChanged), () => PreferencesChanged?.Invoke());
+        // Lida em outro aparelho da conta: some o destaque de não lida aqui também.
+        hub.On<Guid, long>(nameof(IAppClient.ReadChanged), (channelId, lastReadId) =>
+        {
+            lock (_lock)
+            {
+                _read[channelId] = Math.Max(_read.GetValueOrDefault(channelId), lastReadId);
+            }
+            Notify();
+        });
     }
 
     private void Upsert(MessageInfo message)
@@ -681,6 +735,10 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
 
     private void BumpChannel(Guid channelId, long messageId)
     {
+        if (_conversations.TryGetValue(channelId, out var known) && known.Last < messageId)
+        {
+            _conversations[channelId] = (known.GroupId, messageId);
+        }
         foreach (var (groupId, details) in _details.ToList())
         {
             var channels = details.Channels.Select(c => c.Id == channelId && c.LastMessageId < messageId ? c with { LastMessageId = messageId } : c).ToList();
@@ -691,13 +749,50 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
             .OrderByDescending(d => d.Channel.LastMessageId)];
     }
 
+    /// <summary>
+    /// Até onde a conversa conta como lida ao aparecer: a marca do servidor; sem ela (nunca aberta
+    /// em nenhum aparelho), tudo o que já havia.
+    /// </summary>
+    private long ReadMark(ChannelInfo channel) => _serverRead.TryGetValue(channel.Id, out var read) ? read : channel.LastMessageId;
+
     private void MarkRead(Guid channelId)
     {
+        long read;
         lock (_lock)
         {
             var last = _details.Values.SelectMany(g => g.Channels).Concat(Directs.Select(d => d.Channel))
                 .Where(c => c.Id == channelId).Select(c => c.LastMessageId).DefaultIfEmpty(0).Max();
-            _read[channelId] = Math.Max(last, Messages(channelId).Items.LastOrDefault()?.Id ?? 0);
+            read = Math.Max(last, Messages(channelId).Items.LastOrDefault()?.Id ?? 0);
+            _read[channelId] = read;
+            if (read <= 0 || read <= _serverRead.GetValueOrDefault(channelId))
+            {
+                return;
+            }
+            // Junta as marcações e manda ao servidor um pouco depois (os outros aparelhos acompanham).
+            _readReports[channelId] = read;
+            _readTimer ??= _time.CreateTimer(_ => _ = ReportReadsAsync(), null, ReadReportDelay, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private async Task ReportReadsAsync()
+    {
+        List<KeyValuePair<Guid, long>> pending;
+        lock (_lock)
+        {
+            pending = [.. _readReports];
+            _readReports.Clear();
+            _readTimer?.Dispose();
+            _readTimer = null;
+        }
+        foreach (var (channelId, read) in pending)
+        {
+            if ((await _api.MarkReadAsync(channelId, read)).Value is { } stored)
+            {
+                lock (_lock)
+                {
+                    _serverRead[channelId] = Math.Max(_serverRead.GetValueOrDefault(channelId), stored.LastReadId);
+                }
+            }
         }
     }
 
@@ -710,7 +805,7 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
                 Directs = [direct, .. Directs];
             }
             _online[direct.Other.Id] = direct.Online;
-            _read.TryAdd(direct.Channel.Id, direct.Channel.LastMessageId);
+            _read.TryAdd(direct.Channel.Id, ReadMark(direct.Channel));
         }
         Notify();
     }
@@ -742,6 +837,11 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
             _details.Clear();
             _messages.Clear();
             _read.Clear();
+            _serverRead.Clear();
+            _conversations.Clear();
+            _readReports.Clear();
+            _readTimer?.Dispose();
+            _readTimer = null;
             _online.Clear();
             _typing.Clear();
             _voice.Clear();

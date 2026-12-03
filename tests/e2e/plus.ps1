@@ -2,7 +2,8 @@
 # Os dois entram na conta, o Dino cria um grupo e manda o convite, a Anna entra, os dois
 # conversam no canal (cada um lê no próprio idioma, com o motor simulado), viram amigos e
 # conversam na conversa direta. Com -Instancias 2 (exige Redis), cada app fala com uma
-# instância diferente da API: o tempo real precisa atravessar o Redis.
+# instância diferente da API: o tempo real precisa atravessar o Redis. Um terceiro app é outro
+# computador do Dino (mesma conta), para conferir a sincronização entre aparelhos.
 #
 # Uso (na raiz do repositório, depois de "dotnet build"):
 #   powershell -File tests/e2e/plus.ps1                                   (SQLite, uma instância)
@@ -51,9 +52,10 @@ try {
 
     $password = "senha-de-teste-bem-forte"
     $people = @(
-        @{ User = "dino"; Name = "Dino"; Language = "pt-BR"; Port = 9341; Server = $ports[0] },
-        @{ User = "anna"; Name = "Anna"; Language = "ru-RU"; Port = 9342; Server = $ports[-1] }
+        @{ User = "dino"; Name = "Dino"; Language = "pt-BR"; Port = 9341; Server = $ports[0]; Folder = "dino" },
+        @{ User = "anna"; Name = "Anna"; Language = "ru-RU"; Port = 9342; Server = $ports[-1]; Folder = "anna" }
     )
+    $apps = $people + @(@{ User = "dino"; Name = "Dino"; Language = "pt-BR"; Port = 9343; Server = $ports[-1]; Folder = "dino-outro-computador" })
     foreach ($person in $people) {
         $body = @{ userName = $person.User; password = $password; displayName = $person.Name; language = $person.Language; gender = "Unspecified" } | ConvertTo-Json
         Invoke-RestMethod "http://127.0.0.1:$($ports[0])/api/auth/register" -Method Post -Body $body -ContentType "application/json" | Out-Null
@@ -61,8 +63,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Falha ao ativar o Plus de $($person.User)." }
     }
 
-    foreach ($person in $people) {
-        $folder = "$work\$($person.User)"
+    foreach ($person in $apps) {
+        $folder = "$work\$($person.Folder)"
         New-Item -ItemType Directory -Force $folder | Out-Null
         [IO.File]::WriteAllText("$folder\perfil.json", "{`"name`":`"$($person.Name)`",`"language`":`"$($person.Language)`",`"gender`":`"Unspecified`",`"formality`":`"Informal`",`"timeZone`":`"UTC`"}")
         [IO.File]::WriteAllText("$folder\plus-servidor.json", "{`"servidor`":`"http://127.0.0.1:$($person.Server)/`"}")
@@ -75,7 +77,7 @@ try {
 
     if ($Shots) { $env:E2E_SHOTS = $Shots }
     $env:E2E_SENHA = $password
-    node "$PSScriptRoot\plus.mjs" 9341 9342
+    node "$PSScriptRoot\plus.mjs" 9341 9342 9343
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 finally {

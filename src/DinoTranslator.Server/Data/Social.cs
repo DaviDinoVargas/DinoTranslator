@@ -160,6 +160,26 @@ public sealed class Block
     public DateTime CreatedAtUtc { get; set; }
 }
 
+/// <summary>As preferências da conta (tema, ajustes por conversa), em JSON validado.</summary>
+public sealed class UserPreferenceRecord
+{
+    public Guid UserId { get; set; }
+
+    public required string Json { get; set; }
+
+    public DateTime UpdatedAtUtc { get; set; }
+}
+
+/// <summary>Até que mensagem a conta leu uma conversa (vale em todos os aparelhos dela).</summary>
+public sealed class ChannelReadMark
+{
+    public Guid UserId { get; set; }
+
+    public Guid ChannelId { get; set; }
+
+    public long LastReadId { get; set; }
+}
+
 public static class Pairs
 {
     /// <summary>O par em ordem fixa, para amizades e conversas diretas terem uma linha só.</summary>

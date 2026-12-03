@@ -29,6 +29,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<GlossaryTerm> GlossaryTerms => Set<GlossaryTerm>();
 
+    public DbSet<UserPreferenceRecord> UserPreferences => Set<UserPreferenceRecord>();
+
+    public DbSet<ChannelReadMark> ChannelReads => Set<ChannelReadMark>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(user =>
@@ -98,6 +102,20 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             mention.HasIndex(m => m.UserId);
             mention.HasOne<Message>().WithMany().HasForeignKey(m => m.MessageId).OnDelete(DeleteBehavior.Cascade);
             mention.HasOne<User>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserPreferenceRecord>(preferences =>
+        {
+            preferences.HasKey(p => p.UserId);
+            preferences.Property(p => p.Json).HasMaxLength(PreferenceLimits.MaxBytes);
+            preferences.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ChannelReadMark>(read =>
+        {
+            read.HasKey(r => new { r.UserId, r.ChannelId });
+            read.HasOne<User>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+            read.HasOne<Channel>().WithMany().HasForeignKey(r => r.ChannelId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<GlossaryTerm>(term =>
