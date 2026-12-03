@@ -12,6 +12,7 @@ namespace DinoTranslator.Shared.Call;
 [JsonDerivedType(typeof(ByeMessage), "bye")]
 [JsonDerivedType(typeof(TextMessage), "text")]
 [JsonDerivedType(typeof(CorrectionMessage), "correction")]
+[JsonDerivedType(typeof(MinutesMessage), "minutes")]
 public abstract record AppMessage;
 
 /// <summary>Primeira mensagem de cada lado: diz se este computador tem motor de tradução.</summary>
@@ -61,6 +62,12 @@ public sealed record TextMessage(string Id, string Text) : AppMessage
 /// <summary>A pessoa corrigiu o texto de uma fala (ou mensagem) dela; quem traduz refaz a tradução.</summary>
 public sealed record CorrectionMessage(string SegmentId, string Text) : AppMessage;
 
+/// <summary>
+/// A outra pessoa ligou (ou desligou) a ata: o que for dito fica guardado no computador dela.
+/// Versões antigas ignoram a mensagem (tipo desconhecido).
+/// </summary>
+public sealed record MinutesMessage(bool Recording) : AppMessage;
+
 public static partial class AppMessages
 {
     public const int MaxLength = 16 * 1024;
@@ -98,7 +105,7 @@ public static partial class AppMessages
 
     private static bool IsValid(AppMessage message) => message switch
     {
-        HelloMessage or ByeMessage => true,
+        HelloMessage or ByeMessage or MinutesMessage => true,
         CaptionMessage caption => IsValid(caption),
         TextMessage text => text.Id is not null
             && text.Id.StartsWith(TextMessage.IdPrefix, StringComparison.Ordinal)

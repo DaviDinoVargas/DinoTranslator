@@ -3,6 +3,7 @@
 @using DinoTranslator.Desktop.Services.Audio
 @using DinoTranslator.Shared.Call
 @inject CallSession Call
+@inject AuthClient Auth
 @inject ProfileStore Profiles
 @inject NavigationManager Navigation
 
@@ -78,6 +79,12 @@
       {
         <p class="call__security" title="Os dois devem ver o mesmo número. Se for diferente, encerrem a chamada.">
           <Icon Name="escudo" /><span class="call__security-label">código de segurança</span> <span class="call__digits">@securityCode</span>
+        </p>
+      }
+      @if (Call.MinutesOn || Call.PeerMinutesOn)
+      {
+        <p class="call__minutes" role="status" title="@MinutesTitle">
+          <span class="call__minutes-dot" aria-hidden="true"></span>@MinutesLabel
         </p>
       }
       @if (Call.RoundTripMs is { } rtt)
@@ -180,6 +187,14 @@
               aria-pressed="@(_conversation ? "true" : "false")" title="Painel com a conversa traduzida">
         <Icon Name="conversa" /><span>Conversa</span>
       </button>
+      @if (Call.MinutesAvailable && PlusAccount)
+      {
+        <button type="button" class="dock-button @(Call.MinutesOn ? "dock-button--active" : "")" @onclick="() => Call.SetMinutesAsync(!Call.MinutesOn)"
+                disabled="@(!Live)" aria-pressed="@(Call.MinutesOn ? "true" : "false")"
+                title="Guardar neste computador o que for dito, com a tradução (a outra pessoa é avisada)">
+          <Icon Name="ata" /><span>@(Call.MinutesOn ? "Ata ligada" : "Ata")</span>
+        </button>
+      }
       <button type="button" class="dock-button @(_engines ? "dock-button--active" : "")" @onclick="ToggleEngines"
               aria-pressed="@(_engines ? "true" : "false")" title="Escolher e comparar os motores da tradução">
         <Icon Name="motor" /><span>Motores</span>
@@ -233,6 +248,22 @@
     private string? _floatingText;
 
     private bool Live => Call.Stage == CallStage.Connected;
+
+    /// <summary>A ata é da versão paga: o botão aparece com a conta Plus ou Pro aberta.</summary>
+    private bool PlusAccount => Auth.CurrentUser is { Plan: DinoTranslator.Shared.Auth.AccountPlan.Plus or DinoTranslator.Shared.Auth.AccountPlan.Pro };
+
+    private string PeerName => Call.Peer?.Name ?? "A outra pessoa";
+
+    private string MinutesLabel => (Call.MinutesOn, Call.PeerMinutesOn) switch
+    {
+        (true, true) => "Ata ligada nos dois",
+        (true, false) => "Ata ligada",
+        _ => $"{PeerName} guarda a ata",
+    };
+
+    private string MinutesTitle => Call.MinutesOn
+        ? $"O que for dito a partir de agora fica guardado neste computador, com a tradução. {PeerName} vê este aviso."
+        : $"{PeerName} está guardando a ata desta chamada: o que vocês disserem fica guardado no computador de {PeerName}.";
 
     // Os dois painéis ocupam o mesmo canto do palco: abrir um fecha o outro.
     private void ToggleNoise()

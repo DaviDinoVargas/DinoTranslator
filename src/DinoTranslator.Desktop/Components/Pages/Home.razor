@@ -4,6 +4,7 @@
 @inject DinoTranslator.Desktop.Services.Translation.TranslationSettingsStore Translation
 @inject ConnectionSettingsStore Connection
 @inject AuthClient Auth
+@inject CallMinutesStore Minutes
 @inject NavigationManager Navigation
 
 @if (Settings.Mode == ConnectionMode.Code)
@@ -91,6 +92,15 @@
             <span class="setting-row__value">Testar</span>
             <Icon Name="seta" />
           </button>
+          @if (Minutes.Count > 0 || Auth.CurrentUser is { Plan: DinoTranslator.Shared.Auth.AccountPlan.Plus or DinoTranslator.Shared.Auth.AccountPlan.Pro })
+          {
+            <button type="button" class="setting-row" @onclick="@(() => Navigation.NavigateTo("/atas"))">
+              <span class="setting-row__icon setting-row__icon--indigo"><Icon Name="ata" /></span>
+              <span class="setting-row__label">Atas das chamadas</span>
+              <span class="setting-row__value">@(Minutes.Count == 0 ? "Nenhuma" : Minutes.Count.ToString())</span>
+              <Icon Name="seta" />
+            </button>
+          }
           <button type="button" class="setting-row" @onclick="@(() => Navigation.NavigateTo("/configuracoes/conexao"))">
             <span class="setting-row__icon setting-row__icon--indigo"><Icon Name="rede" /></span>
             <span class="setting-row__label">Conexão</span>
