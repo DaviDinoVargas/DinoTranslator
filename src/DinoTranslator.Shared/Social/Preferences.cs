@@ -9,10 +9,14 @@ namespace DinoTranslator.Shared.Social;
 /// <param name="Theme">Um de <see cref="PreferenceLimits.Themes"/>.</param>
 /// <param name="Accent">A cor própria (#rrggbb) do tema "personalizado".</param>
 /// <param name="Conversations">Os ajustes de cada conversa (só as que fogem do padrão).</param>
+/// <param name="VideoEffect">O fundo da câmera nas chamadas: um de <see cref="PreferenceLimits.VideoEffects"/>; null é sem fundo.</param>
+/// <param name="BetterLight">Clareia um pouco a imagem da câmera (para ambientes escuros).</param>
 public sealed record UserPreferences(
     string Theme = PreferenceLimits.DefaultTheme,
     string? Accent = null,
-    IReadOnlyList<ConversationPreference>? Conversations = null)
+    IReadOnlyList<ConversationPreference>? Conversations = null,
+    string? VideoEffect = null,
+    bool BetterLight = false)
 {
     public static readonly UserPreferences Default = new();
 
@@ -31,6 +35,7 @@ public sealed record UserPreferences(
     /// <summary>Iguais no conteúdo (a lista de conversas comparada item a item).</summary>
     public bool SameAs(UserPreferences? other) =>
         other is not null && Theme == other.Theme && Accent == other.Accent &&
+        VideoEffect == other.VideoEffect && BetterLight == other.BetterLight &&
         (Conversations ?? []).OrderBy(c => c.ChannelId).SequenceEqual((other.Conversations ?? []).OrderBy(c => c.ChannelId));
 }
 
@@ -66,6 +71,10 @@ public static partial class PreferenceLimits
     /// <summary>Os temas que o app conhece; "personalizado" usa a cor de <see cref="UserPreferences.Accent"/>.</summary>
     public static readonly IReadOnlyList<string> Themes = [DefaultTheme, "aurora", "ametista", "por-do-sol", "sakura", "grafite", CustomTheme];
 
+    /// <summary>Os fundos da câmera que o app sabe fazer (desfoque ou um fundo pronto).</summary>
+    public static readonly IReadOnlyList<string> VideoEffects =
+        ["desfocar", "desfocar-forte", "fundo-aurora", "fundo-por-do-sol", "fundo-oceano", "fundo-grafite"];
+
     [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
     private static partial Regex HexColor();
 
@@ -89,6 +98,10 @@ public static partial class PreferenceLimits
         if (preferences.Theme == CustomTheme && preferences.Accent is null)
         {
             return "O tema personalizado precisa de uma cor.";
+        }
+        if (preferences.VideoEffect is not null && !VideoEffects.Contains(preferences.VideoEffect))
+        {
+            return "Fundo da câmera desconhecido.";
         }
         if (preferences.Conversations is { } conversations)
         {

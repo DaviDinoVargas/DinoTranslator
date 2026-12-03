@@ -5,6 +5,7 @@
 import { Room, RoomEvent, Track, createLocalVideoTrack, createLocalScreenTracks } from "./vendor/livekit/livekit-client.esm.js";
 import { MicrophoneChain, browserProcessing, noiseSettings, paintMeter, saveNoiseSettings } from "./noise.js";
 import { preference, speechContext } from "./call.js";
+import { LiveKitEffects, needed as effectsNeeded, watch as watchEffects } from "./video-effects.js";
 
 const CAPTION_TOPIC = "legendas";
 const MAX_CAPTION_BYTES = 8 * 1024;
@@ -43,7 +44,7 @@ export async function join(dotnet, url, token, grid) {
   const audio = document.createElement("div");
   audio.hidden = true;
   document.body.appendChild(audio);
-  call = { room, dotnet, grid, audio, microphone: null, rawMicrophone: null, capture: null, deafened: false, tiles: new Map(), screenTracks: [] };
+  call = { room, dotnet, grid, audio, microphone: null, rawMicrophone: null, capture: null, deafened: false, tiles: new Map(), screenTracks: [], unwatchEffects: watchEffects(() => syncEffects()) };
   const report = () => dotnet.invokeMethodAsync("OnParticipants", participantsOf(room)).catch(() => {});
 
   room
@@ -206,6 +207,9 @@ export async function setCamera(enabled) {
   if (enabled) {
     const camera = preference("camera");
     const track = await createLocalVideoTrack({ ...(camera ? { deviceId: camera } : {}), resolution: { width: 1280, height: 720, frameRate: 30 } });
+    if (effectsNeeded()) {
+      await track.setProcessor(new LiveKitEffects()).catch(() => {});
+    }
     await local.publishTrack(track, { source: Track.Source.Camera, simulcast: true });
   } else {
     const publication = local.getTrackPublication(Track.Source.Camera);
@@ -339,12 +343,26 @@ export function bindNoiseMeter(fill, mark) {
   }
 }
 
+// Fundo ou luz mudou no meio da chamada: liga ou tira o processamento da câmera publicada.
+async function syncEffects() {
+  const track = call?.room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+  if (!track) {
+    return;
+  }
+  if (effectsNeeded() && !track.getProcessor()) {
+    await track.setProcessor(new LiveKitEffects()).catch(() => {});
+  } else if (!effectsNeeded() && track.getProcessor()) {
+    await track.stopProcessor().catch(() => {});
+  }
+}
+
 export async function leave() {
   if (!call) {
     return;
   }
   const current = call;
   call = null;
+  current.unwatchEffects?.();
   current.capture?.source?.disconnect();
   current.capture?.node?.disconnect();
   await current.capture?.context.close().catch(() => {});

@@ -1,5 +1,5 @@
 {
-  "descricao": "Supressores de ruído copiados sem mudança dos pacotes npm abaixo. tools/atualizar-supressores.ps1 baixa de novo e confere; o teste VendorFilesTests confere cada SHA-256.",
+  "descricao": "Bibliotecas de terceiros copiadas sem mudança dos pacotes npm e dos endereços abaixo. tools/atualizar-supressores.ps1 baixa de novo e confere; o teste VendorFilesTests confere cada SHA-256.",
   "pacotes": [
     {
       "nome": "@workadventure/noise-suppression",
@@ -64,6 +64,41 @@
         "livekit/LICENSE": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
         "livekit/livekit-client.esm.js": "053820ce316a0d9881e54d4745eeb45b96575c05d3591a214f318168336e1367"
       }
+    },
+    {
+      "nome": "@mediapipe/tasks-vision",
+      "versao": "0.10.35",
+      "licenca": "Apache-2.0",
+      "nota": "Última versão sem a telemetria de uso (a 1.x manda estatísticas para odml.pa.googleapis.com).",
+      "origem": "https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-0.10.35.tgz",
+      "sha256": "84597a25e13d123b5f4cbe768bb72e97a2c28c7a465f0ace287d8cbe5246bff0",
+      "pasta": "mediapipe",
+      "copiados": {
+        "vision_bundle.mjs": "vision_bundle.js",
+        "wasm/vision_wasm_internal.js": "wasm/vision_wasm_internal.js",
+        "wasm/vision_wasm_internal.wasm": "wasm/vision_wasm_internal.wasm"
+      },
+      "arquivos": {
+        "mediapipe/vision_bundle.js": "55d7ab624fbb70dcc5adc4ae6d7ea9cfcb569139d3dbfbf2b1deafcb966bc0fe",
+        "mediapipe/wasm/vision_wasm_internal.js": "e7fd9858e8e8f221d9b96eddc11f8e077f263e0b7bbd79d3cbe882b134274f8c",
+        "mediapipe/wasm/vision_wasm_internal.wasm": "6a5c64584c2ab61c763b6e204afbdbc7ce1caf7f5216187322bca8df94f646bc"
+      }
+    }
+  ],
+  "avulsos": [
+    {
+      "nome": "MediaPipe Selfie Segmenter (paisagem)",
+      "licenca": "Apache-2.0",
+      "origem": "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter_landscape/float16/1/selfie_segmenter_landscape.tflite",
+      "arquivo": "mediapipe/selfie_segmenter_landscape.tflite",
+      "sha256": "490e9ea734313e0de10fa0cd9e3c6133e36ea4db2b7a49bde9ef019f72796b8e"
+    },
+    {
+      "nome": "Licença do MediaPipe (o pacote npm não traz o arquivo)",
+      "licenca": "Apache-2.0",
+      "origem": "https://raw.githubusercontent.com/google-ai-edge/mediapipe/v0.10.35/LICENSE",
+      "arquivo": "mediapipe/LICENSE",
+      "sha256": "8707eef0533987efc5b155d64761eeb6e20793f50b9bd1a68dad1cf4719d0ed8"
     }
   ]
 }

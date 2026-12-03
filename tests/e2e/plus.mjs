@@ -358,6 +358,24 @@ try {
   await waitFor(a, `(() => { const p = [...document.querySelectorAll('.person--button')].find(p => p.textContent.includes('Anna')); if (!p) return false; p.click(); return true; })()`, "voltar à conversa (A)", 15000);
   await waitFor(a, `!!document.querySelector('.chat') && !!document.querySelector('.plus__me-photo img.avatar--photo')`, "conversa e foto no rodapé (A)", 15000);
 
+  // Fundo da câmera: o Dino escolhe o fundo Oceano na tela de dispositivos e a prévia já mostra.
+  // A câmera falsa não tem pessoa, então o recorte deixa a imagem inteira com o fundo (azul).
+  const blue = (selector) => `(() => { const v = document.querySelector(${JSON.stringify(selector)}); if (!v || v.readyState < 2 || !v.videoWidth) return null; const c = document.createElement('canvas'); c.width = 64; c.height = 36; const x = c.getContext('2d'); x.drawImage(v, 0, 0, 64, 36); let n = 0; const seen = []; for (const [px, py] of [[8, 6], [56, 6], [32, 18], [8, 30], [56, 30]]) { const [r, g, b] = x.getImageData(px, py, 1, 1).data; seen.push(r + ',' + g + ',' + b); if (b > 60 && b > r * 1.6 && b > g) n++; } return n >= 4 ? 'azul ' + seen.join(' ') : null; })()`;
+  await a.evaluate(`Blazor.navigateTo('/configuracoes/dispositivos'); true`);
+  await waitFor(a, `(() => { const s = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'fundo-oceano')); if (!s || s.disabled) return false; s.value = 'fundo-oceano'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`, "escolher o fundo (A)", 15000);
+  result.fundo_ligado_a = await waitFor(a, `import('./js/devices.js').then(m => { const s = m.videoEffects(); return s.effect === 'fundo-oceano' && s.pipelines > 0 && s.device && s.fps > 5 ? s.device + ' ' + s.fps + ' fps' : (s.problem ? 'problema: ' + s.problem : null); })`, "recorte rodando (A)", 60000);
+  if (result.fundo_ligado_a.startsWith("problema")) {
+    throw new Error(`fundo da câmera: ${result.fundo_ligado_a}`);
+  }
+  result.fundo_previa_a = await waitFor(a, blue(".devices__preview video"), "prévia com o fundo (A)", 20000);
+  if (process.env.E2E_SHOTS) {
+    await a.screenshot(`${process.env.E2E_SHOTS}-plus-fundo-dino.png`);
+  }
+  await a.evaluate(`Blazor.navigateTo('/plus'); true`);
+  await waitFor(a, click("Amigos e conversas"), "início de novo (A)", 15000);
+  await waitFor(a, `(() => { const p = [...document.querySelectorAll('.person--button')].find(p => p.textContent.includes('Anna')); if (!p) return false; p.click(); return true; })()`, "voltar à conversa (A)", 15000);
+  await waitFor(a, `!!document.querySelector('.chat')`, "conversa de novo (A)", 15000);
+
   // Chamada pela conta: o Dino liga da conversa direta e a Anna atende pelo aviso.
   await waitFor(a, click("Ligar para"), "ligar (A)");
   result.chamando_a = await waitFor(a, text(".direct-call__title"), "chamando (A)", 10000);
@@ -372,6 +390,12 @@ try {
   const digitsB = await waitFor(b, digits, "chamada aberta (B)", 30000);
   result.mesmo_codigo = digitsA === digitsB ? digitsA : `${digitsA} ≠ ${digitsB}`;
   result.aviso_sumiu_a = await a.evaluate(`!document.querySelector('.direct-call')`);
+  // O fundo vai na chamada: a Anna recebe a câmera do Dino já com o fundo, e a prévia dele também mostra.
+  result.fundo_em_b = await waitFor(b, blue(".tile--other video"), "câmera do Dino com o fundo (B)", 30000);
+  result.fundo_proprio_a = await waitFor(a, blue(".tile--me video"), "prévia da chamada com o fundo (A)", 15000);
+  if (process.env.E2E_SHOTS) {
+    await b.screenshot(`${process.env.E2E_SHOTS}-plus-fundo-anna.png`);
+  }
   // Ctrl+D desliga e liga o microfone, como o botão.
   const mic = `document.querySelector('.call__dock .dock-button')`;
   await waitFor(a, `${mic} && !${mic}.disabled`, "microfone liberado (A)", 30000);

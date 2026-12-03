@@ -4,6 +4,7 @@
 // A lógica do app (códigos, perfil, mensagens) fica em C#.
 
 import { MicrophoneChain, browserProcessing, noiseSettings, paintMeter, saveNoiseSettings } from "./noise.js";
+import { EffectCamera } from "./video-effects.js";
 
 const ICE_SERVERS = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
@@ -422,9 +423,14 @@ export class CallPeer {
 
   async addStream(stream) {
     this.localStream = stream;
-    for (const track of stream.getVideoTracks()) {
+    const camera = stream.getVideoTracks()[0];
+    if (camera) {
+      // Com fundo ou luz escolhidos (versão paga), vai a câmera processada; a troca é ao vivo.
+      camera.contentHint = "motion";
+      this.camera = new EffectCamera(camera, (track) => this.useCameraTrack(track));
+      const track = this.camera.apply();
       track.contentHint = "motion";
-      this.pc.addTrack(track, stream);
+      this.videoSender = this.pc.addTrack(track, stream);
     }
     const microphone = stream.getAudioTracks()[0];
     if (microphone) {
@@ -509,6 +515,16 @@ export class CallPeer {
         track.enabled = enabled;
       }
     }
+    if (kind === "video" && this.camera) {
+      this.camera.enabled = enabled;
+    }
+  }
+
+  /** A câmera passou a ir processada (ou voltou à original): troca no envio, sem renegociar. */
+  useCameraTrack(track) {
+    track.contentHint = "motion";
+    this.videoSender?.replaceTrack(track).catch(() => {});
+    this.onLocalCamera?.(track);
   }
 
   // ---- Fala para a tradução ------------------------------------------------------------
@@ -812,6 +828,7 @@ export class CallPeer {
     this.microphone?.close();
     this.screenTrack?.stop();
     this.screenAudioTrack?.stop();
+    this.camera?.stop();
     for (const track of this.localStream?.getTracks() ?? []) {
       track.stop();
     }
@@ -1050,7 +1067,10 @@ export async function startMedia(localVideo, remoteVideo, highFidelity) {
   applyVolumes();
   await applySpeaker(remoteVideo);
   const stream = await current.startLocalMedia({ highFidelity });
-  showPreview(localVideo, stream);
+  // A prévia mostra o que a outra pessoa recebe (com o fundo, se houver).
+  const preview = (track) => showPreview(localVideo, new MediaStream(track ? [track] : []));
+  current.onLocalCamera = preview;
+  preview(current.camera?.track ?? stream.getVideoTracks()[0]);
   return { camera: current.hasLocalTrack("video"), microphone: current.hasLocalTrack("audio") };
 }
 

@@ -4439,3 +4439,11 @@ kbd {
   color: var(--texto-2);
   font-size: 14px;
 }
+
+/* Fundo da câmera (versão paga), na tela de dispositivos. */
+.devices__effect-hint {
+  margin: 0;
+  color: var(--texto-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}

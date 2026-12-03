@@ -2,6 +2,7 @@
 // guardadas como preferência e a chamada usa as mesmas (call.js).
 import { QUALITIES, mediaConstraints, preference, setPreference, showPreview, speechContext, videoQuality } from "./call.js";
 import { MicrophoneChain, noiseSettings, paintMeter, saveNoiseSettings } from "./noise.js";
+import { EffectCamera, status as effectsStatus } from "./video-effects.js";
 
 let state = null;
 
@@ -22,8 +23,15 @@ export async function startPreview(video, meter, mark) {
   if (!stream) {
     return { camera: false, microphone: false, width: 0, height: 0, frameRate: 0, cameraError };
   }
-  state = { stream, video, meter, mark, context: null, timer: null, capture: null, chain: null, status: null, monitoring: false };
-  showPreview(video, stream);
+  state = { stream, video, meter, mark, context: null, timer: null, capture: null, chain: null, status: null, monitoring: false, camera: null };
+  // A prévia passa pelos fundos e pela luz escolhidos (versão paga), como na chamada.
+  const raw = stream.getVideoTracks()[0];
+  if (raw) {
+    state.camera = new EffectCamera(raw, (track) => showPreview(video, new MediaStream([track])));
+    showPreview(video, new MediaStream([state.camera.apply()]));
+  } else {
+    showPreview(video, stream);
+  }
 
   const audio = stream.getAudioTracks()[0];
   if (audio) {
@@ -212,6 +220,7 @@ export function stopPreview() {
   }
   stopTranslationTest();
   clearInterval(state.timer);
+  state.camera?.stop();
   state.chain?.close();
   state.context?.close();
   for (const track of state.stream.getTracks()) {
@@ -222,3 +231,6 @@ export function stopPreview() {
   state.meter.classList.remove("meter__fill--loud");
   state = null;
 }
+
+/** O que os fundos da câmera estão fazendo (para a tela mostrar e para os testes). */
+export const videoEffects = () => effectsStatus();
