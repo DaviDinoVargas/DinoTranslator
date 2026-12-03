@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _titleBar = services.GetRequiredService<TitleBarState>();
+        services.GetRequiredService<WindowAttention>().Attach(this);
 
         var webView = new BlazorWebView { HostPage = @"wwwroot\index.html", Services = services };
         webView.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = typeof(Routes) });

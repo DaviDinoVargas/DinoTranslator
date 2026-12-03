@@ -9,6 +9,8 @@
 @inject PlusGlossary Glossaries
 @inject IJSRuntime Js
 @inject Shortcuts Keys
+@inject PreferencesStore Preferences
+@inject MessageAlerts Alerts
 
 @* Um canal de texto ou uma conversa direta. Cada mensagem aparece no idioma de quem lê
    (traduzida neste computador), com o original embaixo; reações, respostas citando, menções em
@@ -24,6 +26,8 @@
       <button type="button" class="icon-button" title="Ligar" aria-label="Ligar para @Title" disabled="@Calls.Busy"
               @onclick="() => Calls.CallAsync(Channel.Id)"><Icon Name="telefone" /></button>
     }
+    <button type="button" class="icon-button @(_settings ? "icon-button--on" : "")" title="Ajustes desta conversa" aria-label="Ajustes desta conversa"
+            aria-pressed="@(_settings ? "true" : "false")" @onclick="() => _settings = !_settings"><Icon Name="ajustes" /></button>
     <button type="button" class="icon-button @(_selecting ? "icon-button--on" : "")" title="Selecionar mensagens" aria-label="Selecionar mensagens"
             aria-pressed="@(_selecting ? "true" : "false")" @onclick="ToggleSelecting"><Icon Name="selecionar" /></button>
     <button type="button" class="icon-button @(_pins is not null ? "icon-button--on" : "")" title="Mensagens fixadas" aria-label="Mensagens fixadas"
@@ -34,7 +38,44 @@
     <p class="chat__note chat__note--bar"><Icon Name="info" />@(State.Translator.Problem ?? "Sem tradução neste computador.") As mensagens aparecem no original.</p>
   }
 
-  @if (_forwarding)
+  @if (_settings)
+  {
+    <div class="chat__panel" aria-label="Ajustes desta conversa">
+      <p class="chat__panel-title">
+        Ajustes desta conversa
+        <button type="button" class="icon-button" aria-label="Fechar os ajustes" @onclick="() => _settings = false"><Icon Name="fechar" /></button>
+      </p>
+      <div class="chat__settings">
+        <label class="engines__row">
+          <span>Ler as mensagens em</span>
+          <select value="@(Conversation.ReadIn ?? "")" @onchange="ChangeReadInAsync" aria-label="Idioma de leitura desta conversa">
+            <option value="">@($"Meu idioma ({LanguageName(MyLanguage)})")</option>
+            @foreach (var language in Languages.All.Where(l => l.Code != MyLanguage))
+            {
+              <option value="@language.Code">@language.NativeName</option>
+            }
+            <option value="@PreferenceLimits.Original">Original, sem traduzir</option>
+          </select>
+        </label>
+        <label class="engines__row">
+          <span>Original embaixo da tradução</span>
+          <select value="@(Conversation.HideOriginal ? "esconder" : "mostrar")" @onchange="ChangeOriginalAsync" aria-label="Original embaixo da tradução">
+            <option value="mostrar">Mostrar</option>
+            <option value="esconder">Esconder</option>
+          </select>
+        </label>
+        <label class="engines__row">
+          <span>Avisos de mensagem nova</span>
+          <select value="@Conversation.Notify" @onchange="ChangeNotifyAsync" aria-label="Avisos desta conversa">
+            <option value="@NotifyLevel.All">Todas as mensagens</option>
+            <option value="@NotifyLevel.Mentions">Só quando me mencionarem</option>
+            <option value="@NotifyLevel.None">Nenhum</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  }
+  else if (_forwarding)
   {
     <div class="chat__panel" aria-label="Encaminhar para">
       <p class="chat__panel-title">
@@ -106,8 +147,8 @@
     @foreach (var message in Messages.Items)
     {
       var mine = message.Author.Id == State.Me?.Id;
-      var translated = mine || message.Deleted || Glossary is not { } glossary ? null : State.Translator.Get(message.Id, message.EditedAt, message.Content, message.Language, MyLanguage, glossary);
-      var pending = !mine && !message.Deleted && translated is null && message.Language != MyLanguage && State.Translator.Available;
+      var translated = TranslationFor(message);
+      var pending = Pending(message);
       <li class="chat-message @(mine ? "chat-message--mine" : "") @(State.MentionsMe(message) ? "chat-message--mention" : "") @(message.Pinned ? "chat-message--pinned" : "") @(_selected.Contains(message.Id) ? "chat-message--selected" : "")" data-id="@message.Id">
         @if (_selecting)
         {
@@ -147,7 +188,7 @@
           else
           {
             <p class="chat-message__text">@(translated ?? message.Content)</p>
-            @if (translated is not null)
+            @if (translated is not null && !Conversation.HideOriginal)
             {
               <p class="chat-message__original">@LanguageTag(message.Language) @message.Content</p>
             }
@@ -288,6 +329,7 @@
     private string? _notice;
     private bool _selecting;
     private bool _forwarding;
+    private bool _settings;
     private readonly HashSet<long> _selected = [];
     private long _lastShown;
 
@@ -313,13 +355,22 @@
 
     /// <summary>O texto no idioma de quem lê, se a tradução já estiver pronta; senão, o original.</summary>
     private string TextFor(MessageInfo message) =>
-        message.Deleted ? "Mensagem apagada." :
-        message.Author.Id == State.Me?.Id ? message.Content :
-        (Glossary is { } glossary ? State.Translator.Get(message.Id, message.EditedAt, message.Content, message.Language, MyLanguage, glossary) : null) ?? message.Content;
+        message.Deleted ? "Mensagem apagada." : TranslationFor(message) ?? message.Content;
 
     // A citação é traduzida como uma mensagem à parte (id negativo, para não misturar com a original no cache).
     private string QuoteText(MessageQuote quote) =>
-        (Glossary is { } glossary ? State.Translator.Get(-quote.Id, null, quote.Content, quote.Language, MyLanguage, glossary) : null) ?? quote.Content;
+        (ReadLanguage is { } target && quote.Language != target && Glossary is { } glossary ? State.Translator.Get(-quote.Id, null, quote.Content, quote.Language, target, glossary) : null) ?? quote.Content;
+
+    /// <summary>Os ajustes desta conversa (idioma de leitura, original, avisos).</summary>
+    private ConversationPreference Conversation => Preferences.Current.For(Channel.Id);
+
+    /// <summary>O idioma em que a pessoa lê esta conversa; null quando escolheu ler sem tradução.</summary>
+    private string? ReadLanguage => Conversation.ReadIn switch
+    {
+        PreferenceLimits.Original => null,
+        { } language when Languages.IsSupported(language) => language,
+        _ => MyLanguage,
+    };
 
     /// <summary>O glossário desta conversa (o do grupo com o pessoal por cima); null enquanto carrega.</summary>
     private DinoTranslator.Desktop.Services.Translation.Glossary? Glossary => Glossaries.For(Channel.GroupId);
@@ -335,6 +386,8 @@
         _dictation = new ChatDictation(() => Engines.CreateForDictation(TranslationSettings.Current), Js, Ui, TimeProvider.System);
         _dictation.Changed += OnDictated;
         Keys.Pressed += OnShortcut;
+        Preferences.Changed += OnChanged;
+        Alerts.Viewing = Channel.Id;
     }
 
     /// <summary>Ctrl+F vai para a busca; Esc fecha o que estiver aberto, do mais recente para trás.</summary>
@@ -356,6 +409,10 @@
         else if (_reacting is not null)
         {
             _reacting = null;
+        }
+        else if (_settings)
+        {
+            _settings = false;
         }
         else if (_forwarding)
         {
@@ -505,11 +562,34 @@
 
     /// <summary>A tradução que a pessoa lê (null se a mensagem já está no idioma dela, é dela ou ainda traduz).</summary>
     private string? TranslationFor(MessageInfo message) =>
-        message.Author.Id == State.Me?.Id || message.Deleted || message.Language == MyLanguage || Glossary is not { } glossary ? null :
-        State.Translator.Get(message.Id, message.EditedAt, message.Content, message.Language, MyLanguage, glossary);
+        message.Author.Id == State.Me?.Id || message.Deleted || ReadLanguage is not { } target || message.Language == target || Glossary is not { } glossary ? null :
+        State.Translator.Get(message.Id, message.EditedAt, message.Content, message.Language, target, glossary);
 
     private bool Pending(MessageInfo message) =>
-        message.Author.Id != State.Me?.Id && message.Language != MyLanguage && State.Translator.Available && TranslationFor(message) is null;
+        message.Author.Id != State.Me?.Id && !message.Deleted && ReadLanguage is { } target && message.Language != target &&
+        State.Translator.Available && TranslationFor(message) is null;
+
+    private Task ChangeReadInAsync(ChangeEventArgs e) => SaveConversation(Conversation with
+    {
+        ReadIn = e.Value?.ToString() is { Length: > 0 } value && (value == PreferenceLimits.Original || Languages.IsSupported(value)) ? value : null,
+    });
+
+    private Task ChangeOriginalAsync(ChangeEventArgs e) => SaveConversation(Conversation with { HideOriginal = e.Value?.ToString() == "esconder" });
+
+    private Task ChangeNotifyAsync(ChangeEventArgs e) =>
+        SaveConversation(Conversation with { Notify = Enum.TryParse<NotifyLevel>(e.Value?.ToString(), out var level) && Enum.IsDefined(level) ? level : NotifyLevel.All });
+
+    private Task SaveConversation(ConversationPreference conversation)
+    {
+        var next = Preferences.Current.With(conversation);
+        if (PreferenceLimits.Validate(next) is { } error)
+        {
+            _error = error;
+            return Task.CompletedTask;
+        }
+        Preferences.Save(next);
+        return Task.CompletedTask;
+    }
 
     /// <summary>As marcadas, na ordem da conversa (e só as que ainda existem).</summary>
     private List<MessageInfo> SelectedMessages() => Messages.Items.Where(m => _selected.Contains(m.Id) && !m.Deleted).ToList();
@@ -521,7 +601,7 @@
         : $"conversa com {Title}";
 
     private List<ExcerptLine> Excerpt() => SelectedMessages()
-        .Select(m => new ExcerptLine(m.Author.DisplayName, m.CreatedAt.ToLocalTime(), m.Content, m.Language, TranslationFor(m), MyLanguage))
+        .Select(m => new ExcerptLine(m.Author.DisplayName, m.CreatedAt.ToLocalTime(), m.Content, m.Language, TranslationFor(m), ReadLanguage))
         .ToList();
 
     private void ToggleSelecting()
@@ -636,6 +716,11 @@
         Glossaries.Changed -= OnChanged;
         _dictation.Changed -= OnDictated;
         Keys.Pressed -= OnShortcut;
+        Preferences.Changed -= OnChanged;
+        if (Alerts.Viewing == Channel.Id)
+        {
+            Alerts.Viewing = null;
+        }
         await _dictation.DisposeAsync();
     }
 }
