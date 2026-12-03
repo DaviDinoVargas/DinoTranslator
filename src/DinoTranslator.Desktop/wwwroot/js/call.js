@@ -433,22 +433,27 @@ export class CallPeer {
   }
 
   /**
-   * O microfone vai para a chamada (e para a tradução) já limpo pela cadeia do supressor. Se a
-   * cadeia não montar, segue o microfone direto, como antes.
+   * O microfone vai para a chamada (e para a tradução) limpo pela cadeia do supressor assim que
+   * ela fica pronta; até lá, e se ela não montar, segue o microfone direto.
    */
   async attachMicrophone(raw, stream) {
-    this.microphone = new MicrophoneChain({
+    const chain = new MicrophoneChain({
       onTrack: (track) => this.useMicrophoneTrack(track, stream),
       onStatus: (status) => this.events.onNoiseStatus?.(status),
       onLevel: (level) => this.noiseLevel?.(level),
     });
-    try {
-      await this.microphone.apply(raw);
-    } catch {
-      this.microphone.close();
-      this.microphone = null;
-      await this.useMicrophoneTrack(raw, stream);
-    }
+    this.microphone = chain;
+    // A chamada não espera o supressor carregar: o DeepFilterNet3 pode levar dezenas de segundos
+    // num computador ocupado, e até lá a voz não saía e a tradução não ligava. Começa já com o
+    // microfone e troca pela faixa limpa (sem renegociar) quando a cadeia fica pronta.
+    await this.useMicrophoneTrack(raw, stream);
+    chain.apply(raw).catch(() => {
+      // Sem supressor: segue com o microfone como está.
+      if (this.microphone === chain) {
+        chain.close();
+        this.microphone = null;
+      }
+    });
   }
 
   async useMicrophoneTrack(track, stream) {

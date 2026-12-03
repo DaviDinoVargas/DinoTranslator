@@ -105,6 +105,7 @@ export class MicrophoneChain {
     this.status = { mode: this.settings.mode, problem: null };
     this.monitorSink = null;
     this.building = Promise.resolve();
+    this.closed = false;
   }
 
   get track() {
@@ -156,6 +157,11 @@ export class MicrophoneChain {
     } catch (error) {
       await context.close().catch(() => {});
       throw error;
+    }
+    // A chamada acabou enquanto a cadeia montava (o supressor pode demorar): nada fica aberto.
+    if (this.closed) {
+      this.teardown(graph);
+      return null;
     }
 
     const previous = this.graph;
@@ -269,6 +275,7 @@ export class MicrophoneChain {
   }
 
   close() {
+    this.closed = true;
     this.onTrack = null;
     this.onLevel = null;
     this.onStatus = null;
