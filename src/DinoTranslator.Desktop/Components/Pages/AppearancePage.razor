@@ -1,0 +1,103 @@
+@page "/configuracoes/aparencia"
+@implements IDisposable
+@using DinoTranslator.Shared.Social
+@inject PreferencesStore Preferences
+@inject DinoTranslator.Desktop.Services.Plus.PlusState Plus
+@inject NavigationManager Navigation
+
+<main class="handshake">
+  <section class="handshake__panel">
+    <div class="handshake__top">
+      <span class="setting-row__icon setting-row__icon--laranja"><Icon Name="tema" /></span>
+      <p class="handshake__kicker">Configurações</p>
+    </div>
+    <h1 class="handshake__step">Aparência</h1>
+    <p class="handshake__hint">
+      A cor dos botões, da seleção e do fundo da janela.
+    </p>
+
+    @if (!Plus.Plus)
+    {
+      <p class="chat__note"><Icon Name="info" />Os temas fazem parte da conta Plus. Entre na sua conta Plus para escolher; sem ela, fica o visual padrão.</p>
+      <button type="button" class="button" @onclick="@(() => Navigation.NavigateTo("/plus"))">Abrir a conta Plus</button>
+    }
+
+    <div class="themes" role="radiogroup" aria-label="Tema">
+      @foreach (var theme in Themes.All)
+      {
+        var on = Preferences.Current.Theme == theme.Id;
+        <button type="button" class="theme @(on ? "theme--on" : "")" role="radio" aria-checked="@(on ? "true" : "false")" disabled="@(!Plus.Plus)"
+                aria-label="@($"Tema {theme.Name}")" @onclick="() => Choose(theme.Id, null)">
+          <span class="theme__wallpaper theme__wallpaper--@theme.Id"><span class="theme__dot"></span></span>
+          <span>@theme.Name</span>
+        </button>
+      }
+      @{ var custom = Preferences.Current.Theme == PreferenceLimits.CustomTheme; }
+      <label class="theme @(custom ? "theme--on" : "") @(!Plus.Plus ? "theme--off" : "")">
+        <span class="theme__wallpaper">
+          <input type="color" class="theme__picker" value="@(Preferences.Current.Accent ?? "#0a84ff")" disabled="@(!Plus.Plus)"
+                 aria-label="Cor própria" @onchange="ChooseColor" />
+        </span>
+        <span>Sua cor</span>
+      </label>
+    </div>
+
+    @if (_error is not null)
+    {
+      <p class="login__error" role="alert"><Icon Name="alerta" />@_error</p>
+    }
+
+    <div class="themes__preview" aria-hidden="true">
+      <span class="button button--primary">Botão principal</span>
+      <span class="button button--quiet">Botão discreto</span>
+      <span class="avatar avatar--me avatar--small">D</span>
+    </div>
+
+    <button type="button" class="button button--quiet handshake__cancel" @onclick="@(() => Navigation.NavigateTo("/"))"><Icon Name="voltar" />Voltar</button>
+  </section>
+</main>
+
+@code {
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        Preferences.Changed += OnChanged;
+        Plus.Changed += OnChanged;
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private void Choose(string theme, string? accent)
+    {
+        if (!Plus.Plus)
+        {
+            return;
+        }
+        var next = Preferences.Current with { Theme = theme, Accent = accent ?? Preferences.Current.Accent };
+        if (PreferenceLimits.Validate(next) is { } error)
+        {
+            _error = error;
+            return;
+        }
+        _error = null;
+        Preferences.Save(next);
+    }
+
+    private void ChooseColor(ChangeEventArgs e)
+    {
+        var color = e.Value?.ToString();
+        if (!PreferenceLimits.ValidAccent(color))
+        {
+            _error = "Cor inválida.";
+            return;
+        }
+        Choose(PreferenceLimits.CustomTheme, color!.ToLowerInvariant());
+    }
+
+    public void Dispose()
+    {
+        Preferences.Changed -= OnChanged;
+        Plus.Changed -= OnChanged;
+    }
+}

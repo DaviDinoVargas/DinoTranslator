@@ -257,6 +257,13 @@ try {
     await a.screenshot(`${process.env.E2E_SHOTS}-plus-ata-dino.png`);
   }
   result.fim_b = await waitFor(b, `document.querySelector('.call__problem')?.textContent.includes('encerrou') && document.querySelector('.call__problem').textContent.replace(/\\s+/g, ' ').trim()`, "aviso de fim (B)", 15000);
+  // Tema (Plus): o Dino escolhe Ametista e a cor de destaque da janela muda.
+  await a.evaluate(`Blazor.navigateTo('/configuracoes/aparencia'); true`);
+  await waitFor(a, click("Tema Ametista"), "escolher tema (A)", 15000);
+  result.tema_a = await waitFor(a, `getComputedStyle(document.documentElement).getPropertyValue('--azul').trim() === '#7a5af8' && 'ametista'`, "tema aplicado (A)", 5000);
+  if (process.env.E2E_SHOTS) {
+    await a.screenshot(`${process.env.E2E_SHOTS}-plus-tema-dino.png`);
+  }
   if (result.mesmo_codigo !== digitsA) {
     throw new Error("códigos de segurança diferentes");
   }
