@@ -3110,6 +3110,81 @@ h2.handshake__step {
   background: var(--vidro);
 }
 
+/* Avisos de mensagem nova (versão paga), no canto de baixo, acima da caixa de escrever. */
+.alerts {
+  position: fixed;
+  right: 24px;
+  bottom: 96px;
+  z-index: 85;
+  display: grid;
+  width: min(360px, calc(100vw - 32px));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alert {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 4px;
+  border: 1px solid var(--vidro-borda);
+  border-radius: var(--raio);
+  background: var(--vidro-escuro);
+  backdrop-filter: var(--vidro-desfoque);
+  box-shadow: var(--sombra-leve), var(--vidro-brilho);
+}
+
+.alert--mention {
+  border-color: rgba(var(--azul-rgb), .6);
+}
+
+.alert__open {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.alert__open:hover {
+  background: var(--vidro);
+}
+
+.alert__body {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.alert__title {
+  overflow: hidden;
+  color: var(--texto-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alert__title strong {
+  color: var(--texto);
+}
+
+.alert__text {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 14px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 /* Lista dos atalhos de teclado (F1). */
 .shortcuts {
   max-height: calc(100vh - 48px);
@@ -3818,6 +3893,13 @@ kbd {
   overflow: hidden;
   flex: 1;
   text-overflow: ellipsis;
+}
+
+/* Ajustes de cada conversa (versão paga). */
+.chat__settings {
+  display: grid;
+  gap: 8px;
+  padding: 8px 18px 14px;
 }
 
 /* Seleção de mensagens: copiar ou encaminhar um trecho. */

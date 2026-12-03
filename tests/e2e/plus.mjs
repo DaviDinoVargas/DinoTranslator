@@ -184,6 +184,35 @@ try {
   result.encaminhado_a = await waitFor(a, text(".chat__notice"), "aviso de encaminhado (A)", 10000);
   await waitFor(b, click("Grupo Família"), "abrir grupo (B)");
   result.encaminhado_em_b = await waitFor(b, `(() => { const m = ${messages}.find(m => m.original?.includes('Encaminhado de conversa com Anna')); return m?.texto?.startsWith('[ru-RU]') ? m.texto : null; })()`, "encaminhado traduzido (B)", 20000);
+  // Aviso de mensagem nova: a Anna escreve no #geral; o Dino, na conversa direta, recebe o aviso e abre por ele.
+  await waitFor(b, type("Escrever mensagem", "Alguém aí?"), "escrever no grupo (B)");
+  await waitFor(b, submit("Escrever mensagem"), "enviar no grupo (B)");
+  result.aviso_a = await waitFor(a, `(() => { const n = [...document.querySelectorAll('.alert')].find(n => n.textContent.includes('Alguém aí?')); return n ? n.querySelector('.alert__title').textContent.replace(/\s+/g, ' ').trim() : null; })()`, "aviso de mensagem (A)", 15000);
+  result.aviso_traduzido_a = await waitFor(a, `(() => { const n = [...document.querySelectorAll('.alert')].find(n => n.textContent.includes('Alguém aí?')); const t = n?.querySelector('.alert__text')?.textContent.trim(); return t?.startsWith('[pt-BR]') ? t : null; })()`, "aviso traduzido (A)", 8000);
+  if (process.env.E2E_SHOTS) {
+    await a.screenshot(`${process.env.E2E_SHOTS}-plus-aviso-dino.png`);
+  }
+  await waitFor(a, `(() => { const n = [...document.querySelectorAll('.alert')].find(n => n.textContent.includes('Alguém aí?')); const b = n?.querySelector('.alert__open'); if (!b) return false; b.click(); return true; })()`, "abrir pelo aviso (A)");
+  await waitFor(a, `document.querySelector('.chat__title')?.textContent.includes('#geral')`, "#geral pelo aviso (A)", 10000);
+  // Ajustes da conversa: ler sem tradução e silenciar os avisos do #geral.
+  await waitFor(a, click("Ajustes desta conversa"), "abrir ajustes (A)");
+  await waitFor(a, type("Idioma de leitura desta conversa", "original"), "ler no original (A)");
+  result.original_a = await waitFor(a, `(() => { const m = ${messages}.find(m => m.texto === 'Alguém aí?'); return m && !m.original ? 'sem tradução' : null; })()`, "mensagem no original (A)", 5000);
+  await waitFor(a, type("Avisos desta conversa", "None"), "silenciar (A)");
+  if (process.env.E2E_SHOTS) {
+    await a.screenshot(`${process.env.E2E_SHOTS}-plus-ajustes-dino.png`);
+  }
+  await waitFor(a, click("Amigos e conversas"), "início (A)");
+  await waitFor(a, `(() => { const p = [...document.querySelectorAll('.person--button')].find(p => p.textContent.includes('Anna')); if (!p) return false; p.click(); return true; })()`, "voltar à conversa (A)");
+  await waitFor(a, `document.querySelector('.chat__title')?.textContent.trim() === 'Anna'`, "conversa direta de novo (A)", 10000);
+  await waitFor(b, type("Escrever mensagem", "Ninguém responde"), "escrever de novo no grupo (B)");
+  await waitFor(b, submit("Escrever mensagem"), "enviar de novo no grupo (B)");
+  await new Promise((r) => setTimeout(r, 3000));
+  result.silenciado_a = await a.evaluate(`![...document.querySelectorAll('.alert')].some(n => n.textContent.includes('Ninguém responde')) && 'sem aviso'`);
+  if (!result.silenciado_a) {
+    throw new Error("aviso apareceu numa conversa silenciada");
+  }
+  result.avisos_somem_a = await waitFor(a, `!document.querySelector('.alert') && 'sumiram'`, "avisos somem sozinhos (A)", 15000);
   await waitFor(b, click("Amigos e conversas"), "início de novo (B)");
   // Atalhos: F1 mostra a lista e Esc fecha; Ctrl+F vai para a busca.
   await a.press("F1", "F1", 112);

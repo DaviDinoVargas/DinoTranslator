@@ -1,0 +1,77 @@
+@implements IDisposable
+@using DinoTranslator.Desktop.Services.Plus
+@inject MessageAlerts Alerts
+@inject PlusState State
+@inject NavigationManager Navigation
+@inject PreferencesStore Preferences
+@inject PlusGlossary Glossaries
+
+@* Avisos de mensagem nova (versão paga), no canto da janela; clicar abre a conversa. *@
+@if (Alerts.Shown is { Count: > 0 } shown)
+{
+  <ol class="alerts" aria-live="polite" aria-label="Mensagens novas">
+    @foreach (var alert in shown)
+    {
+      <li class="alert @(alert.Mention ? "alert--mention" : "")">
+        <button type="button" class="alert__open" @onclick="() => OpenAsync(alert)" aria-label="@($"Abrir a mensagem de {alert.Author}")">
+          <Avatar Name="@alert.Author" Class="avatar--small" />
+          <span class="alert__body">
+            <span class="alert__title"><strong>@alert.Author</strong> · @alert.Where@(alert.Mention ? " · mencionou você" : "")</span>
+            <span class="alert__text">@TextFor(alert)</span>
+          </span>
+        </button>
+        <button type="button" class="icon-button" aria-label="Fechar o aviso" @onclick="() => Alerts.Dismiss(alert.MessageId)"><Icon Name="fechar" /></button>
+      </li>
+    }
+  </ol>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Alerts.Changed += OnChanged;
+        State.Translator.Translated += OnChanged;
+    }
+
+    /// <summary>No idioma de leitura daquela conversa, quando a tradução fica pronta (como no chat).</summary>
+    private string TextFor(MessageAlert alert)
+    {
+        var readIn = Preferences.Current.For(alert.ChannelId).ReadIn;
+        var target = readIn switch
+        {
+            DinoTranslator.Shared.Social.PreferenceLimits.Original => null,
+            { } language when DinoTranslator.Shared.Languages.IsSupported(language) => language,
+            _ => State.Me?.Language,
+        };
+        return target is not null && Glossaries.For(alert.GroupId) is { } glossary
+            ? State.Translator.Get(alert.MessageId, null, alert.Text, alert.Language, target, glossary) ?? alert.Text
+            : alert.Text;
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    /// <summary>Abre a conversa (na chamada, só deixa ela escolhida para depois, sem sair da chamada).</summary>
+    private async Task OpenAsync(MessageAlert alert)
+    {
+        Alerts.Dismiss(alert.MessageId);
+        if (alert.GroupId is { } group)
+        {
+            await State.SelectGroupAsync(group);
+        }
+        else
+        {
+            State.SelectHome();
+        }
+        await State.SelectChannelAsync(alert.ChannelId);
+        if (Navigation.ToBaseRelativePath(Navigation.Uri) is not ("plus" or "chamada"))
+        {
+            Navigation.NavigateTo("/plus");
+        }
+    }
+
+    public void Dispose()
+    {
+        Alerts.Changed -= OnChanged;
+        State.Translator.Translated -= OnChanged;
+    }
+}

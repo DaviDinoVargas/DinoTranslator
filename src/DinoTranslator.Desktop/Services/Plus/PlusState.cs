@@ -73,6 +73,9 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
     /// <summary>Glossário mudou no servidor: o pessoal (null) ou o de um grupo.</summary>
     public event Action<Guid?>? GlossaryChanged;
 
+    /// <summary>Mensagem nova chegou pelo tempo real (para os avisos).</summary>
+    public event Action<MessageInfo>? MessageArrived;
+
     public MessageTranslator Translator { get; }
 
     public UserProfile? Me => _auth.CurrentUser;
@@ -572,6 +575,7 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
             {
                 MarkRead(message.ChannelId);
             }
+            MessageArrived?.Invoke(message);
         });
         hub.On<MessageInfo>(nameof(IAppClient.MessageEdited), Upsert);
         hub.On<Guid, long>(nameof(IAppClient.MessageDeleted), MarkDeleted);

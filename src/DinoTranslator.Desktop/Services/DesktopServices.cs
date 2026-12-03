@@ -50,6 +50,9 @@ public static class DesktopServices
         services.AddSingleton<Plus.IPlusAccount>(provider => provider.GetRequiredService<Plus.PlusState>());
         services.AddSingleton<Shortcuts>();
         services.AddSingleton(new PreferencesStore(settings.PreferencesFile));
+        services.AddSingleton<WindowAttention>();
+        services.AddSingleton<IWindowAttention>(provider => provider.GetRequiredService<WindowAttention>());
+        services.AddSingleton<Plus.MessageAlerts>();
         services.AddScoped<Plus.DirectCalls>();
         services.AddSingleton<Plus.PlusGlossary>();
         services.AddSingleton<Translation.IGlossarySource>(provider => provider.GetRequiredService<Plus.PlusGlossary>());
