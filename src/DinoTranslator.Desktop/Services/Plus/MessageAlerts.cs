@@ -3,7 +3,7 @@ using DinoTranslator.Shared.Social;
 namespace DinoTranslator.Desktop.Services.Plus;
 
 /// <summary>Um aviso de mensagem nova, mostrado no canto da janela (traduzido lá, como no chat).</summary>
-public sealed record MessageAlert(long MessageId, Guid ChannelId, Guid? GroupId, string Author, string Where, string Text, bool Mention, string Language = "");
+public sealed record MessageAlert(long MessageId, Guid ChannelId, Guid? GroupId, string Author, string Where, string Text, bool Mention, string Language = "", Guid? Photo = null);
 
 /// <summary>Os avisos na tela: no máximo três, cada um some sozinho depois de alguns segundos.</summary>
 public sealed class AlertQueue(TimeProvider time) : IDisposable
@@ -136,7 +136,7 @@ public sealed class MessageAlerts : IDisposable
         var (text, language) = message.Content.Length > 0 || message.Attachments is not { Count: > 0 } files
             ? (message.Content, message.Language)
             : ("📎 " + string.Join(", ", files.Select(f => f.FileName)), string.Empty);
-        _queue.Add(new MessageAlert(message.Id, message.ChannelId, groupId, message.Author.DisplayName, where, text, mention, language));
+        _queue.Add(new MessageAlert(message.Id, message.ChannelId, groupId, message.Author.DisplayName, where, text, mention, language, _state.Photo(message.Author)));
         _window.Flash();
     }
 

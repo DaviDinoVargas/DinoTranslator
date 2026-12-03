@@ -79,6 +79,7 @@ O app tem dois modos de conexão. O **modo código** (padrão) não usa servidor
 - Variáveis de desenvolvimento (`DINOTRANSLATOR_DATA`, `DINOTRANSLATOR_MODE`, `DINOTRANSLATOR_SERVER`, `DINOTRANSLATOR_RENDEZVOUS`) só existem no build Debug.
 - Texto vindo do outro usuário é sempre renderizado como texto.
 - Anexos do chat chegam à página por um endereço só do app (`https://anexos.invalid/<id>`, que não existe na internet): o C# baixa com o token da sessão e responde direto, então o token nunca aparece em URL e a página não fala com o servidor. A CSP libera esse endereço só para imagens e áudio. Arquivos comuns só podem ser salvos (nunca abertos pelo app) e ganham a marca de "baixado da internet", para o Windows avisar antes de abrir um programa ou documento com macros. Antes de enviar, fotos JPEG e PNG são gravadas de novo sem metadados (GPS, modelo do celular, data) e com no máximo 2560 px.
+- A foto da conta é recortada no próprio app: o canvas grava só os pixels (256×256 em JPEG), então nada dos metadados da foto original vai para o servidor, e a foto escolhida não sai do computador até a pessoa salvar. Ela chega à página pelo mesmo endereço só do app (`https://anexos.invalid/avatar/<id>`).
 
 ### 4.2 Repositório e distribuição
 

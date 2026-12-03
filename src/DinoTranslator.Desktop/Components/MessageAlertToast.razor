@@ -14,7 +14,7 @@
     {
       <li class="alert @(alert.Mention ? "alert--mention" : "")">
         <button type="button" class="alert__open" @onclick="() => OpenAsync(alert)" aria-label="@($"Abrir a mensagem de {alert.Author}")">
-          <Avatar Name="@alert.Author" Class="avatar--small" />
+          <Avatar Name="@alert.Author" Photo="@alert.Photo" Class="avatar--small" />
           <span class="alert__body">
             <span class="alert__title"><strong>@alert.Author</strong> · @alert.Where@(alert.Mention ? " · mencionou você" : "")</span>
             <span class="alert__text">@TextFor(alert)</span>

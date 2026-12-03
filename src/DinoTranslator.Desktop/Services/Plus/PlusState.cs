@@ -56,6 +56,9 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
     private readonly Dictionary<Guid, ChannelMessages> _messages = [];
     private readonly Dictionary<Guid, long> _read = [];
 
+    /// <summary>Fotos trocadas depois que as listas chegaram (valem mais que as dos resumos guardados).</summary>
+    private readonly Dictionary<Guid, Guid?> _avatars = [];
+
     /// <summary>Até onde a conta leu cada conversa, segundo o servidor (vale em todos os aparelhos).</summary>
     private readonly Dictionary<Guid, long> _serverRead = [];
 
@@ -197,6 +200,46 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
     }
 
     public DirectInfo? DirectFor(Guid channelId) => Directs.FirstOrDefault(d => d.Channel.Id == channelId);
+
+    /// <summary>A foto de uma pessoa: a última troca que chegou pelo tempo real, senão a do resumo.</summary>
+    public Guid? Photo(UserSummary user)
+    {
+        lock (_lock)
+        {
+            return _avatars.TryGetValue(user.Id, out var avatar) ? avatar : user.Avatar;
+        }
+    }
+
+    /// <summary>A foto de quem só se conhece pelo id (canal de voz, a própria conta).</summary>
+    public Guid? Photo(Guid userId)
+    {
+        lock (_lock)
+        {
+            if (_avatars.TryGetValue(userId, out var avatar))
+            {
+                return avatar;
+            }
+        }
+        return Me is { } me && me.Id == userId ? me.Avatar : FindUser(userId)?.Avatar;
+    }
+
+    /// <summary>Troca a foto da conta (JPEG já recortado); null = deu certo.</summary>
+    public async Task<string?> SetAvatarAsync(byte[] jpeg) => Avatar(await _api.SetAvatarAsync(jpeg));
+
+    public async Task<string?> RemoveAvatarAsync() => Avatar(await _api.RemoveAvatarAsync());
+
+    private string? Avatar(ApiResult<UserSummary> result)
+    {
+        if (result.Value is { } me)
+        {
+            lock (_lock)
+            {
+                _avatars[me.Id] = me.Avatar;
+            }
+            Notify();
+        }
+        return result.Error;
+    }
 
     public UserSummary? FindUser(Guid userId) =>
         Directs.Select(d => d.Other).Concat(Friends.Select(f => f.User))
@@ -687,6 +730,14 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
         hub.On<Guid?>(nameof(IAppClient.GlossaryChanged), groupId => GlossaryChanged?.Invoke(groupId));
         hub.On(nameof(IAppClient.PreferencesChanged), () => PreferencesChanged?.Invoke());
         // Lida em outro aparelho da conta: some o destaque de não lida aqui também.
+        hub.On<Guid, Guid?>(nameof(IAppClient.AvatarChanged), (userId, avatar) =>
+        {
+            lock (_lock)
+            {
+                _avatars[userId] = avatar;
+            }
+            Notify();
+        });
         hub.On<Guid, long>(nameof(IAppClient.ReadChanged), (channelId, lastReadId) =>
         {
             lock (_lock)
@@ -857,6 +908,7 @@ public sealed class PlusState : IAsyncDisposable, ICallSignaling, IPlusAccount
             _messages.Clear();
             _read.Clear();
             _serverRead.Clear();
+            _avatars.Clear();
             _conversations.Clear();
             _readReports.Clear();
             _readTimer?.Dispose();
