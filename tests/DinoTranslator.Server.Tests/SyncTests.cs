@@ -46,7 +46,7 @@ public sealed class SyncTests : IDisposable
 
         var empty = await OkAsync<PreferencesInfo>(notebook.GetAsync(SocialRoutes.Preferences));
         var saved = await OkAsync<PreferencesInfo>(notebook.PutAsJsonAsync(SocialRoutes.Preferences,
-            new UserPreferences("ametista", null, [new ConversationPreference(channel, "en-US", true, NotifyLevel.Mentions)])));
+            new UserPreferences("ametista", null, [new ConversationPreference(channel, "en-US", true, NotifyLevel.Mentions)], "desfocar", BetterLight: true)));
         var other = await OkAsync<PreferencesInfo>(desktop.GetAsync(SocialRoutes.Preferences));
         var annas = await OkAsync<PreferencesInfo>(anna.GetAsync(SocialRoutes.Preferences));
 
@@ -54,6 +54,8 @@ public sealed class SyncTests : IDisposable
         Assert.NotNull(saved.UpdatedAt);
         Assert.True(other.Preferences!.SameAs(saved.Preferences));
         Assert.Equal("ametista", other.Preferences.Theme);
+        Assert.Equal("desfocar", other.Preferences.VideoEffect);
+        Assert.True(other.Preferences.BetterLight);
         Assert.Equal(new ConversationPreference(channel, "en-US", true, NotifyLevel.Mentions), other.Preferences.For(channel));
         Assert.Null(annas.Preferences);
     }
@@ -66,6 +68,7 @@ public sealed class SyncTests : IDisposable
 
         var theme = await dino.PutAsJsonAsync(SocialRoutes.Preferences, new UserPreferences("neon"));
         var color = await dino.PutAsJsonAsync(SocialRoutes.Preferences, new UserPreferences(PreferenceLimits.CustomTheme, "red;}"));
+        var effect = await dino.PutAsJsonAsync(SocialRoutes.Preferences, new UserPreferences(VideoEffect: "../fundo.png"));
         var huge = await dino.PutAsync(SocialRoutes.Preferences, new StringContent($"{{\"theme\":\"dino\",\"accent\":\"{new string('a', 200_000)}\"}}", System.Text.Encoding.UTF8, "application/json"));
         var many = await dino.PutAsJsonAsync(SocialRoutes.Preferences, new UserPreferences(Conversations:
             [.. Enumerable.Range(0, PreferenceLimits.MaxConversations + 1).Select(_ => new ConversationPreference(Guid.NewGuid(), HideOriginal: true))]));
@@ -73,6 +76,7 @@ public sealed class SyncTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, theme.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, color.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, effect.StatusCode);
         Assert.True(huge.StatusCode is HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.BadRequest, huge.StatusCode.ToString());
         Assert.Equal(HttpStatusCode.BadRequest, many.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, byFree.StatusCode);

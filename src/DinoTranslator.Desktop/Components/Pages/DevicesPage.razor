@@ -2,11 +2,14 @@
 @implements IAsyncDisposable
 @using DinoTranslator.Desktop.Services.Audio
 @using DinoTranslator.Desktop.Services.Translation
+@using DinoTranslator.Shared.Social
 @inject IJSRuntime Js
 @inject ProfileStore Profiles
 @inject TranslationSettingsStore Translation
 @inject SpeechEngineFactory Engines
 @inject NavigationManager Navigation
+@inject PreferencesStore Preferences
+@inject DinoTranslator.Desktop.Services.Plus.PlusState Plus
 
 <main class="devices">
   <section class="devices__panel">
@@ -55,6 +58,25 @@
             <option value="baixa">Baixa · 360p (redes fracas)</option>
           </select>
         </label>
+        <label class="field">
+          <span class="field__label">Fundo da câmera@(Plus.Plus ? "" : " · conta Plus")</span>
+          <select class="field__input" value="@(Preferences.Current.VideoEffect ?? "")" disabled="@(!Plus.Plus)" @onchange="ChooseEffect">
+            <option value="">Sem fundo</option>
+            @foreach (var effect in VideoEffects.All)
+            {
+              <option value="@effect.Id">@effect.Name</option>
+            }
+          </select>
+        </label>
+        <label class="noise__check">
+          <input type="checkbox" checked="@Preferences.Current.BetterLight" disabled="@(!Plus.Plus)"
+                 @onchange="@(e => SaveEffect(Preferences.Current with { BetterLight = e.Value is true }))" />
+          Melhorar a luz
+        </label>
+        @if (Plus.Plus && (Preferences.Current.VideoEffect is not null || Preferences.Current.BetterLight))
+        {
+          <p class="devices__effect-hint">O recorte roda neste computador: a imagem da câmera não vai para nenhum servidor para isso.</p>
+        }
         <label class="field">
           <span class="field__label">Microfone</span>
           <select class="field__input" value="@_devices?.Microphone" @onchange="@(e => ChooseAsync("microphone", e))">
@@ -205,6 +227,27 @@
             _error = "Não foi possível ligar a câmera e o microfone.";
         }
         StateHasChanged();
+    }
+
+    private void ChooseEffect(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        SaveEffect(Preferences.Current with { VideoEffect = string.IsNullOrEmpty(value) ? null : value });
+    }
+
+    // A escolha vale para esta prévia na hora (VideoEffectsHost) e para as próximas chamadas.
+    private void SaveEffect(UserPreferences next)
+    {
+        if (!Plus.Plus)
+        {
+            return;
+        }
+        if (PreferenceLimits.Validate(next) is { } error)
+        {
+            _error = error;
+            return;
+        }
+        Preferences.Save(next);
     }
 
     private async Task ChooseAsync(string kind, ChangeEventArgs e)
