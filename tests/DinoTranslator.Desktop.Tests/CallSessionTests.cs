@@ -175,6 +175,8 @@ public sealed class CallSessionTests : IDisposable
         Assert.False(host.PlusRelayActive);
     }
 
+#if DEBUG
+    // O motor simulado só existe no build de depuração.
     [Fact]
     public async Task Mensagem_escrita_logo_no_comeco_ja_sai_traduzida()
     {
@@ -189,6 +191,7 @@ public sealed class CallSessionTests : IDisposable
 
         Assert.Equal("[ru-RU] Oi, tudo bem?", Assert.Single(host.Captions.Transcript).TranslatedText);
     }
+#endif
 
     private (CallSession Session, FakeModule Module) Session(
         Profile profile, bool relay = true, IRelayProvider? plusRelay = null, ConnectionSettings? connection = null,
