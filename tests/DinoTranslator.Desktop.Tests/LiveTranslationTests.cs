@@ -209,6 +209,24 @@ public class LiveTranslationTests
         }
     }
 
+    [Fact]
+    public async Task Fala_no_idioma_de_quem_ouve_vira_legenda_sem_traducao()
+    {
+        var engine = new FakeEngine();
+        await using var translation = new LiveTranslation(engine, Dino, Anna, TimeProvider.System);
+        var captions = new List<Caption>();
+        translation.CaptionReady += captions.Add;
+        await translation.StartAsync(Glossary.Empty, CancellationToken.None);
+
+        // O Dino falou em russo, o idioma da Anna: a troca automática detectou e não traduziu.
+        engine.Streams[0].Stream.Emit(new SpeechUpdate(0, 0, "Привет, Анна", "", Final: true, SourceLanguage: Languages.Russian));
+
+        var caption = Assert.Single(captions);
+        Assert.Equal(Languages.Russian, caption.SourceLanguage);
+        Assert.Equal("Привет, Анна", caption.SourceText);
+        Assert.Null(caption.TranslatedText);
+    }
+
     private sealed class OptionsComparer : IEqualityComparer<SpeechStreamOptions>
     {
         public bool Equals(SpeechStreamOptions? x, SpeechStreamOptions? y) =>

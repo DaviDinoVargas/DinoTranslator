@@ -7,8 +7,12 @@ namespace DinoTranslator.Desktop.Services.Translation;
 /// <param name="Glossary">Glossário aplicado na tradução (termos mantidos ou com tradução fixa).</param>
 public sealed record SpeechStreamOptions(string SourceLanguage, string TargetLanguage, IReadOnlyList<string> Phrases, Glossary? Glossary = null);
 
-/// <summary>Atualização de um trecho: provisória (vai se ajustando) ou final (com os tempos medidos).</summary>
-public sealed record SpeechUpdate(int Segment, int Revision, string SourceText, string? TranslatedText, bool Final, SpeechTiming? Timing = null);
+/// <summary>
+/// Atualização de um trecho: provisória (vai se ajustando) ou final (com os tempos medidos).
+/// <paramref name="SourceLanguage"/>: o idioma detectado na fala (troca automática); null = o da pessoa.
+/// Tradução vazia: a pessoa falou no idioma de quem ouve, não há o que traduzir.
+/// </summary>
+public sealed record SpeechUpdate(int Segment, int Revision, string SourceText, string? TranslatedText, bool Final, SpeechTiming? Timing = null, string? SourceLanguage = null);
 
 /// <summary>
 /// Tempos de uma frase no motor local: o reconhecimento e a tradução da versão final, e da hora em

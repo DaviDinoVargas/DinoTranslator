@@ -57,6 +57,16 @@
           }
         </select>
       </label>
+      @if (Call.AutoLanguageAvailable)
+      {
+        <label class="engines__row">
+          <span>Idioma da fala</span>
+          <select value="@(choice.AutoLanguage ? "automatico" : "fixo")" @onchange="ChangeAutoLanguageAsync" disabled="@busy" aria-label="Idioma da fala">
+            <option value="fixo">Fixo · o do perfil de cada um</option>
+            <option value="automatico">Automático · detecta entre os dois idiomas</option>
+          </select>
+        </label>
+      }
       <label class="engines__row">
         <span>Versão final</span>
         <select value="@(choice.Careful ? "cuidadosa" : "rapida")" @onchange="ChangeCarefulAsync" disabled="@busy" aria-label="Versão final">
@@ -106,7 +116,7 @@
     private string Where => Call.Engines is null ? "" : "neste computador";
 
     /// <summary>A combinação em uso, para conferir de fora (teste de ponta a ponta).</summary>
-    private string ChoiceKey => Call.Engines is { } c ? $"{c.Detector}|{c.PauseMs}|{c.Recognizer}|{c.Translator}|{(c.Careful ? "cuidadosa" : "rapida")}" : "";
+    private string ChoiceKey => Call.Engines is { } c ? $"{c.Detector}|{c.PauseMs}|{c.Recognizer}|{c.Translator}|{(c.Careful ? "cuidadosa" : "rapida")}{(c.AutoLanguage ? "|automatico" : "")}" : "";
 
     private string Note => Call.Translator switch
     {
@@ -133,6 +143,12 @@
         Enum.TryParse<TranslatorOption>(e.Value?.ToString(), out var option) ? ChangeAsync(c => c with { Translator = option }) : Task.CompletedTask;
 
     private Task ChangeCarefulAsync(ChangeEventArgs e) => ChangeAsync(c => c with { Careful = e.Value?.ToString() == "cuidadosa" });
+
+    /// <summary>
+    /// Automático: o Whisper diz, frase a frase, se a pessoa falou no idioma dela ou no de quem ouve
+    /// (aí a legenda sai sem tradução). Quem fala os dois idiomas pode trocar à vontade.
+    /// </summary>
+    private Task ChangeAutoLanguageAsync(ChangeEventArgs e) => ChangeAsync(c => c with { AutoLanguage = e.Value?.ToString() == "automatico" });
 
     private Task ChangeAsync(Func<EngineChoice, EngineChoice> change) =>
         Call.Engines is { } current ? Call.ChangeEnginesAsync(change(current)) : Task.CompletedTask;

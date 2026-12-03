@@ -79,6 +79,16 @@ class Recognizer:
         samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
         if len(samples) > 16000 * MAX_AUDIO_SECONDS:
             raise ValueError("áudio longo demais")
+        candidates = request.get("candidates")
+        if candidates is not None:
+            # Troca automática de idioma: qual dos idiomas da chamada a frase está usando.
+            if not isinstance(candidates, list) or not 2 <= len(candidates) <= 5 or not all(
+                isinstance(c, str) and re.fullmatch("[a-z]{2}", c) for c in candidates
+            ):
+                raise ValueError("candidatos inválidos")
+            # Só troca se o mais provável entre todos for um deles: outra língua fica no idioma do perfil.
+            language, _, _ = self.model.detect_language(samples)
+            return {"language": language if language in candidates else None}
         prompt = request.get("prompt") or None
         segments, _ = self.model.transcribe(
             samples,

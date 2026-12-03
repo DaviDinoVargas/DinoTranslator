@@ -62,7 +62,8 @@ public sealed record EngineChoice(
     RecognizerOption Recognizer,
     TranslatorOption Translator,
     bool Careful,
-    bool Commercial = false)
+    bool Commercial = false,
+    bool AutoLanguage = false)
 {
     /// <summary>Tradutores que podem ser usados num serviço pago (licença comercial).</summary>
     public static bool IsCommercial(TranslatorOption option) => option is TranslatorOption.OpusGpu or TranslatorOption.OpusCpu;
@@ -83,7 +84,7 @@ public sealed record EngineChoice(
         var basis = preferred ?? For(settings);
         var recognizer = availability.Recognizers.Contains(basis.Recognizer) ? basis.Recognizer : For(settings).Recognizer;
         var detector = availability.Detectors.Contains(basis.Detector) ? basis.Detector : DetectorOption.Volume;
-        return new EngineChoice(detector, basis.PauseMs, recognizer, translator.Value, basis.Careful, Commercial: true);
+        return new EngineChoice(detector, basis.PauseMs, recognizer, translator.Value, basis.Careful, Commercial: true, basis.AutoLanguage);
     }
 
     public static IReadOnlyList<int> Pauses { get; } = [500, 800, 1_200];
@@ -119,7 +120,8 @@ public sealed record EngineChoice(
             Enum.IsDefined(Recognizer) ? Recognizer : fallback.Recognizer,
             Enum.IsDefined(Translator) ? Translator : fallback.Translator,
             Careful,
-            Commercial);
+            Commercial,
+            AutoLanguage);
     }
 
     public static string Label(DetectorOption option) => option switch

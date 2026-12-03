@@ -192,6 +192,69 @@ public sealed class SpeechPipelineTests
     }
 
     /// <summary>Tradução de mentira que mostra se foi a rápida ou a cuidadosa.</summary>
+    [Fact]
+    public async Task Troca_automatica_leva_o_idioma_detectado_ate_a_traducao_e_a_legenda()
+    {
+        var detections = new ConcurrentQueue<(int Segment, bool Final)>();
+        var languages = new ConcurrentQueue<string?>();
+        var updates = new ConcurrentQueue<SpeechUpdate>();
+        await using var pipeline = new SpeechPipeline(
+            Recognize(),
+            (text, language, careful, _) =>
+            {
+                languages.Enqueue(language);
+                return Task.FromResult(Translated(text, careful));
+            },
+            (segment, _) =>
+            {
+                detections.Enqueue((segment.Index, segment.Final));
+                return Task.FromResult<string?>("en-US");
+            });
+        pipeline.Updated += updates.Enqueue;
+
+        pipeline.Enqueue(Long(0, text: 1, final: false));
+        await WaitUntil(() => updates.Any(u => u.TranslatedText is not null));
+        pipeline.Enqueue(Long(0, text: 2, final: false));
+        await WaitUntil(() => updates.Any(u => u.SourceText == Texts[2]));
+        pipeline.Enqueue(Long(0, text: 3, final: true));
+
+        var final = await WaitFor(updates, u => u.Final);
+        Assert.Equal("en-US", final.SourceLanguage);
+        // No começo da frase e de novo na final (com o áudio todo); as provisórias do meio não detectam.
+        Assert.Equal([(0, false), (0, true)], detections);
+        Assert.All(languages, language => Assert.Equal("en-US", language));
+    }
+
+    [Fact]
+    public async Task Audio_curto_demais_nao_e_usado_para_detectar_o_idioma()
+    {
+        var detections = 0;
+        var updates = new ConcurrentQueue<SpeechUpdate>();
+        await using var pipeline = new SpeechPipeline(
+            Recognize(),
+            (text, _, careful, _) => Task.FromResult(Translated(text, careful)),
+            (_, _) =>
+            {
+                Interlocked.Increment(ref detections);
+                return Task.FromResult<string?>("en-US");
+            });
+        pipeline.Updated += updates.Enqueue;
+
+        pipeline.Enqueue(Segment(0, text: 4, final: true));
+
+        var final = await WaitFor(updates, u => u.Final);
+        Assert.Equal(0, detections);
+        Assert.Null(final.SourceLanguage);
+    }
+
+    /// <summary>Trecho com áudio suficiente para detectar o idioma (1 s).</summary>
+    private static SpeechSegment Long(int index, int text, bool final)
+    {
+        var samples = new float[16000];
+        samples[0] = text;
+        return new SpeechSegment(index, samples, final);
+    }
+
     private static string Translated(string text, bool careful) => (careful ? "[ru+] " : "[ru] ") + text;
 
     private static Func<SpeechSegment, CancellationToken, Task<string>> Recognize() =>
