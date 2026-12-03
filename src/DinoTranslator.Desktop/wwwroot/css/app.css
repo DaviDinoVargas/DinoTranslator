@@ -3804,12 +3804,9 @@ h2.handshake__step {
   }
 }
 
-@container (max-width: 700px) {
-  .call__security,
-  .call__quality {
-    display: none;
-  }
-
+/* Com os rótulos, o painel de baixo pede uns 1.100 px; abaixo disso (janela menor ou a
+   conversa aberta ao lado), só os ícones, com o nome no "title". */
+@container (max-width: 1120px) {
   .dock-button {
     min-width: 50px;
     padding: 0 3px;
@@ -3827,6 +3824,13 @@ h2.handshake__step {
 
   .call__dock {
     padding-bottom: 10px;
+  }
+}
+
+@container (max-width: 700px) {
+  .call__security,
+  .call__quality {
+    display: none;
   }
 
   .captions {
