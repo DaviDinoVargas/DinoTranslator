@@ -125,6 +125,8 @@ public sealed class CallMinutesTests : IDisposable
         Assert.Equal(0, store.Count);
     }
 
+#if DEBUG
+    // O motor simulado só existe no build de depuração.
     [Fact]
     public async Task Mensagem_escrita_logo_no_comeco_ja_sai_traduzida_e_entra_assim_na_ata()
     {
@@ -145,6 +147,7 @@ public sealed class CallMinutesTests : IDisposable
         Assert.Equal(Languages.Russian, line.TargetLanguage);
         Assert.True(line.Written);
     }
+#endif
 
     private static void Final(CallSession session, string segment, string text) =>
         session.Captions.Apply(new Caption(CaptionOwner.Me, segment, 0, Languages.PortugueseBrazil, text, Languages.Russian, $"[ru] {text}", Final: true, DateTimeOffset.MinValue));
