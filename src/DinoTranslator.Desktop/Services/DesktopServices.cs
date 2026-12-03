@@ -26,6 +26,7 @@ public static class DesktopServices
         services.AddSingleton(new ConnectionSettingsStore(settings.ConnectionFile));
         services.AddSingleton(new SpeechEngineFactory(new ModelFolder(settings.ModelsFolder)));
         services.AddSingleton(new EngineChoiceStore(settings.EngineChoiceFile));
+        services.AddSingleton(new CallMinutesStore(settings.MinutesFolder));
 
         // Versão grátis: chamada por código, sem login.
         services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();

@@ -1441,6 +1441,27 @@ h2.handshake__step {
   letter-spacing: .06em;
 }
 
+/* Ata ligada (aqui ou do outro lado): pílula vermelha no cabeçalho, para ninguém esquecer. */
+.call__minutes {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: var(--pilula);
+  background: var(--vermelho-fundo);
+  color: #ffb3ad;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.call__minutes-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--vermelho);
+  animation: dictation-pulse 1.6s ease-in-out infinite;
+}
+
 .call__route {
   display: inline-flex;
   align-items: center;
@@ -3009,6 +3030,101 @@ h2.handshake__step {
   font-size: 13px;
 }
 
+/* Atas: as falas com a tradução embaixo; dá para marcar trechos e copiar. */
+.minutes {
+  width: min(760px, 100%);
+}
+
+.minutes__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.minutes__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--raio);
+  background: var(--vermelho-fundo);
+  font-size: 14px;
+}
+
+.minutes__notice {
+  margin: 0;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+.minutes__lines {
+  display: grid;
+  max-height: min(56vh, 560px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  gap: 2px;
+}
+
+.minutes__line label {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--raio);
+  cursor: pointer;
+}
+
+.minutes__line label:hover {
+  background: var(--vidro);
+}
+
+.minutes__line--me strong {
+  color: var(--azul-claro);
+}
+
+.minutes__time {
+  color: var(--texto-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.minutes__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.minutes__translation {
+  display: block;
+  margin-top: 2px;
+  color: var(--texto-2);
+  font-size: 13px;
+  font-style: italic;
+}
+
+/* Depois da chamada: "ata guardada", embaixo e no meio. */
+.minutes-toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  z-index: 80;
+  display: flex;
+  max-width: calc(100vw - 32px);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--vidro-borda);
+  border-radius: var(--pilula);
+  background: var(--vidro-escuro);
+  backdrop-filter: var(--vidro-desfoque);
+  box-shadow: var(--sombra), var(--vidro-brilho);
+  transform: translateX(-50%);
+  font-size: 14px;
+}
+
 /* Glossário: termo e regra numa linha; o formulário de adicionar embaixo. */
 .glossary {
   display: grid;
@@ -3688,12 +3804,9 @@ h2.handshake__step {
   }
 }
 
-@container (max-width: 700px) {
-  .call__security,
-  .call__quality {
-    display: none;
-  }
-
+/* Com os rótulos, o painel de baixo pede uns 1.100 px; abaixo disso (janela menor ou a
+   conversa aberta ao lado), só os ícones, com o nome no "title". */
+@container (max-width: 1120px) {
   .dock-button {
     min-width: 50px;
     padding: 0 3px;
@@ -3711,6 +3824,13 @@ h2.handshake__step {
 
   .call__dock {
     padding-bottom: 10px;
+  }
+}
+
+@container (max-width: 700px) {
+  .call__security,
+  .call__quality {
+    display: none;
   }
 
   .captions {

@@ -63,6 +63,7 @@ O app tem dois modos de conexão. O **modo código** (padrão) não usa servidor
 
 - Perfil e preferências em `%LOCALAPPDATA%\DinoTranslator`.
 - Histórico de chat e falas cifrado com DPAPI; opção de não guardar e botão para apagar.
+- Atas das chamadas (com a conta Plus aberta): só o que é dito enquanto a pessoa deixa a ata ligada, com a tradução; cada uma num arquivo cifrado com DPAPI (conta do Windows), em `atas/`, com nome validado (data e 6 caracteres aleatórios) e até 500 guardadas. A outra pessoa vê na hora que a ata foi ligada (aviso no cabeçalho da chamada). Nada vai para o servidor; exportar em texto é escolha da pessoa.
 
 ## 4. Controles comuns aos dois modos
 

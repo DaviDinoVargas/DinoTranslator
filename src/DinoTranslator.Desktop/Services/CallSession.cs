@@ -96,10 +96,16 @@ public sealed class CallSession(
     TimeProvider time,
     EngineChoiceStore? engineChoices = null,
     Plus.IRelayProvider? plusRelay = null,
-    IGlossarySource? glossaries = null) : IAsyncDisposable
+    IGlossarySource? glossaries = null,
+    CallMinutesStore? minutes = null) : IAsyncDisposable
 {
     /// <summary>Quanto a chamada espera pela retransmissão da conta Plus antes de seguir sem ela.</summary>
     private static readonly TimeSpan PlusRelayWait = TimeSpan.FromSeconds(3);
+
+    /// <summary>Períodos em que a ata esteve ligada nesta chamada.</summary>
+    private readonly List<(DateTimeOffset From, DateTimeOffset? To)> _minutesSpans = [];
+    private bool _minutesSaved;
+    private DateTimeOffset? _connectedAt;
 
     /// <summary>Intervalo mínimo entre legendas provisórias enviadas ao outro lado; finais vão sempre.</summary>
     private static readonly TimeSpan PartialCaptionInterval = TimeSpan.FromMilliseconds(150);
@@ -338,6 +344,7 @@ public sealed class CallSession(
     {
         var profile = RequireProfile();
         await ResetAsync();
+        SavedMinutes = null;
         var module = await StartPeerAsync(polite: false);
         var sdp = await module.InvokeAsync<string>("createInvite");
 
@@ -403,6 +410,7 @@ public sealed class CallSession(
         var invite = CallCodes.Decode(text, CallCodeKind.Invite, now);
 
         await ResetAsync();
+        SavedMinutes = null;
         var module = await StartPeerAsync(polite: true);
         var sdp = await module.InvokeAsync<string>("acceptInvite", invite.Sdp);
         var answer = CallCodes.Encode(new CallCode(CallCodes.CurrentVersion, CallCodeKind.Answer, invite.CallId, now, profile, sdp));
@@ -534,6 +542,87 @@ public sealed class CallSession(
 
     /// <summary>Esta chamada tem a retransmissão da conta Plus de reserva.</summary>
     public bool PlusRelayActive { get; private set; }
+
+    /// <summary>Este computador guarda atas (a tela da chamada mostra o botão só com a conta Plus).</summary>
+    public bool MinutesAvailable => minutes is not null;
+
+    /// <summary>Ata ligada aqui: o que for dito daqui em diante fica guardado neste computador.</summary>
+    public bool MinutesOn { get; private set; }
+
+    /// <summary>A outra pessoa está guardando a ata desta chamada.</summary>
+    public bool PeerMinutesOn { get; private set; }
+
+    /// <summary>A ata guardada quando a última chamada acabou (para o aviso "ver a ata").</summary>
+    public MinutesSummary? SavedMinutes { get; private set; }
+
+    /// <summary>Liga ou desliga a ata; a outra pessoa é avisada na hora.</summary>
+    public async Task SetMinutesAsync(bool on)
+    {
+        if (minutes is null || on == MinutesOn || Stage != CallStage.Connected)
+        {
+            return;
+        }
+        var now = time.GetUtcNow();
+        if (on)
+        {
+            _minutesSpans.Add((now, null));
+        }
+        else if (_minutesSpans.Count > 0 && _minutesSpans[^1].To is null)
+        {
+            _minutesSpans[^1] = (_minutesSpans[^1].From, now);
+        }
+        MinutesOn = on;
+        Notify();
+        await SendAppAsync(new MinutesMessage(on));
+    }
+
+    public void DismissSavedMinutes()
+    {
+        SavedMinutes = null;
+        Notify();
+    }
+
+    /// <summary>
+    /// Guarda a ata da chamada que acabou (uma vez por chamada): só as falas e mensagens que ficaram
+    /// prontas enquanto a ata esteve ligada, com as correções já aplicadas.
+    /// </summary>
+    private void SaveMinutes()
+    {
+        if (minutes is null || _minutesSaved || _minutesSpans.Count == 0)
+        {
+            return;
+        }
+        _minutesSaved = true;
+        var now = time.GetUtcNow();
+        bool Recorded(DateTimeOffset at) => _minutesSpans.Any(span => at >= span.From && at <= (span.To ?? now));
+        var me = profiles.Current?.Name ?? "Você";
+        var peer = Peer?.Name ?? "A outra pessoa";
+        var lines = Captions.Transcript
+            .Where(caption => Recorded(caption.UpdatedAt))
+            .Select(caption => new MinutesLine(
+                caption.UpdatedAt,
+                caption.Owner == CaptionOwner.Me ? me : peer,
+                caption.SourceLanguage,
+                caption.SourceText,
+                caption.TranslatedText is null ? null : caption.TargetLanguage,
+                caption.TranslatedText,
+                caption.Written))
+            .ToList();
+        if (lines.Count == 0)
+        {
+            return;
+        }
+        var record = new CallMinutes(CallMinutesStore.NewId(_minutesSpans[0].From), _connectedAt ?? _minutesSpans[0].From, now, me, peer, lines);
+        try
+        {
+            minutes.Save(record);
+            SavedMinutes = new MinutesSummary(record.Id, record.StartedAt, record.EndedAt, peer, lines.Count);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            Problem = "Não foi possível guardar a ata desta chamada neste computador.";
+        }
+    }
 
     public async Task SetVolumeAsync(AudioSource source, int percent)
     {
@@ -701,6 +790,7 @@ public sealed class CallSession(
         {
             await _module.InvokeAsync<bool>("sendAppFlushed", AppMessages.Serialize(new ByeMessage()));
         }
+        SaveMinutes();
         await ResetAsync();
         Notify();
     }
@@ -713,12 +803,18 @@ public sealed class CallSession(
             ? CallCodes.SecurityCode(SessionDescriptions.Fingerprint(localSdp), SessionDescriptions.Fingerprint(_remoteSdp))
             : null;
         Stage = CallStage.Connected;
+        _connectedAt ??= time.GetUtcNow();
         Problem = null;
         StopOpeningDeadline();
         StopRendezvous();
         titleBar.SetPeer(Peer?.Name, Peer?.TimeZone);
         Notify();
         await SendAppAsync(new HelloMessage(engines.IsReady(translationSettings.Current)));
+        if (MinutesOn)
+        {
+            // Canal reaberto: a outra pessoa precisa continuar sabendo que a ata está ligada.
+            await SendAppAsync(new MinutesMessage(true));
+        }
     }
 
     [JSInvokable]
@@ -793,6 +889,10 @@ public sealed class CallSession(
                 break;
             case ByeMessage:
                 End($"{Peer?.Name ?? "A outra pessoa"} encerrou a chamada.");
+                Notify();
+                break;
+            case MinutesMessage recording:
+                PeerMinutesOn = recording.Recording;
                 Notify();
                 break;
         }
@@ -1045,15 +1145,27 @@ public sealed class CallSession(
     }
 
     /// <summary>Tradução de texto escrito; sem motor que traduza texto (ou com erro), vai sem tradução.</summary>
+    /// <summary>
+    /// Tradução de um texto escrito. Normalmente pela tradução da chamada; se ela ainda está ligando
+    /// (ela espera a mídia começar, que vem um pouco depois da conexão), direto pelo motor: texto não
+    /// precisa de microfone, e a mensagem escrita logo no começo não sai sem tradução.
+    /// </summary>
     private async Task<string?> TranslateWrittenAsync(string text, CaptionOwner author)
     {
-        if (_translation is not { CanTranslateText: true } translation)
-        {
-            return null;
-        }
         try
         {
-            return await translation.TranslateTextAsync(text, author, CancellationToken.None);
+            if (_translation is { } translation)
+            {
+                return translation.CanTranslateText ? await translation.TranslateTextAsync(text, author, CancellationToken.None) : null;
+            }
+            var settings = translationSettings.Current;
+            if (Translator != TranslatorSide.Here || Peer is not { } peer || profiles.Current is not { } me
+                || engines.Create(settings, settings.Provider == TranslationProvider.Local ? CurrentEngineChoice() : null) is not { CanTranslateText: true } engine)
+            {
+                return null;
+            }
+            var (source, target) = author == CaptionOwner.Me ? (me.Language, peer.Language) : (peer.Language, me.Language);
+            return await LiveTranslation.TranslateTextAsync(engine, glossaries?.Personal ?? Glossary.Empty, text, source, target, CancellationToken.None);
         }
         catch (Exception)
         {
@@ -1219,6 +1331,11 @@ public sealed class CallSession(
         Peer = null;
         Transport = CallTransport.Codes;
         CallId = null;
+        MinutesOn = false;
+        PeerMinutesOn = false;
+        _minutesSpans.Clear();
+        _minutesSaved = false;
+        _connectedAt = null;
         InviteExpiresAt = null;
         SecurityCode = null;
         RoundTripMs = null;
@@ -1238,6 +1355,7 @@ public sealed class CallSession(
 
     private void End(string reason)
     {
+        SaveMinutes();
         _attempt++;
         StopRendezvous();
         StopOpeningDeadline();

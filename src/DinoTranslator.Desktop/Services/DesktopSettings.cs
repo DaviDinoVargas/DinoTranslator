@@ -36,6 +36,9 @@ public sealed record DesktopSettings(ConnectionMode Mode, Uri? ServerUri, string
 
     public string ModelsFolder => Path.Combine(DataFolder, "modelos");
 
+    /// <summary>Atas das chamadas, cifradas com a chave do Windows da pessoa.</summary>
+    public string MinutesFolder => Path.Combine(DataFolder, "atas");
+
     /// <summary>Última combinação de motores escolhida na chamada (não é segredo).</summary>
     public string EngineChoiceFile => Path.Combine(DataFolder, "motores-escolha.json");
 

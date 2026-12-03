@@ -1,0 +1,40 @@
+@implements IDisposable
+@inject CallSession Call
+@inject NavigationManager Navigation
+
+@* Depois da chamada: a ata foi guardada (em qualquer tela, menos a da chamada e a das atas). *@
+@if (Call.SavedMinutes is { } saved && !Hidden)
+{
+  <div class="minutes-toast" role="status">
+    <Icon Name="ata" />
+    <span>Ata da chamada com @saved.Peer guardada (@saved.Lines @(saved.Lines == 1 ? "fala" : "falas")).</span>
+    <button type="button" class="button button--quiet" @onclick="() => Open(saved)">Ver a ata</button>
+    <button type="button" class="icon-button" aria-label="Fechar o aviso da ata" @onclick="Call.DismissSavedMinutes"><Icon Name="fechar" /></button>
+  </div>
+}
+
+@code {
+    private bool Hidden => Navigation.ToBaseRelativePath(Navigation.Uri) is var path && (path == "chamada" || path.StartsWith("atas", StringComparison.Ordinal));
+
+    protected override void OnInitialized()
+    {
+        Call.Changed += OnChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private void Open(MinutesSummary saved)
+    {
+        Call.DismissSavedMinutes();
+        Navigation.NavigateTo($"/atas/{saved.Id}");
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Call.Changed -= OnChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

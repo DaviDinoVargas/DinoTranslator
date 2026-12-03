@@ -1,0 +1,195 @@
+@page "/atas"
+@page "/atas/{Id}"
+@implements IDisposable
+@inject CallMinutesStore Store
+@inject NavigationManager Navigation
+
+@* Atas das chamadas guardadas neste computador: lista, leitura, copiar trechos, exportar e apagar. *@
+<main class="handshake">
+  <section class="handshake__panel minutes">
+    <div class="handshake__top">
+      <span class="setting-row__icon setting-row__icon--indigo"><Icon Name="ata" /></span>
+      <p class="handshake__kicker">Atas das chamadas</p>
+    </div>
+
+    @if (_minutes is { } minutes)
+    {
+      <h1 class="handshake__step">Chamada com @minutes.Peer</h1>
+      <p class="handshake__hint">@When(minutes.StartedAt, minutes.EndedAt) · @minutes.Lines.Count @(minutes.Lines.Count == 1 ? "fala" : "falas")</p>
+
+      <div class="minutes__actions">
+        <button type="button" class="button" @onclick="CopyAll"><Icon Name="copiar" />Copiar tudo</button>
+        <button type="button" class="button" @onclick="CopySelected" disabled="@(_selected.Count == 0)">
+          <Icon Name="copiar" />Copiar @(_selected.Count == 0 ? "trechos" : $"{_selected.Count} {(_selected.Count == 1 ? "trecho" : "trechos")}")
+        </button>
+        <button type="button" class="button" @onclick="Export"><Icon Name="baixar" />Exportar texto…</button>
+        <button type="button" class="button button--quiet" @onclick="() => _confirmDelete = true"><Icon Name="lixeira" />Apagar</button>
+      </div>
+      @if (_confirmDelete)
+      {
+        <div class="minutes__confirm" role="alertdialog" aria-label="Apagar a ata">
+          <span>Apagar esta ata? Não dá para desfazer.</span>
+          <button type="button" class="button button--danger" @onclick="Delete">Apagar</button>
+          <button type="button" class="button button--quiet" @onclick="() => _confirmDelete = false">Cancelar</button>
+        </div>
+      }
+      @if (_notice is { } notice)
+      {
+        <p class="minutes__notice" role="status"><Icon Name="ok" Class="icon--inline" />@notice</p>
+      }
+
+      <ol class="minutes__lines" aria-label="Falas da chamada">
+        @for (var i = 0; i < minutes.Lines.Count; i++)
+        {
+          var index = i;
+          var line = minutes.Lines[index];
+          <li class="minutes__line @(line.Speaker == minutes.Me ? "minutes__line--me" : "")">
+            <label>
+              <input type="checkbox" checked="@_selected.Contains(index)" @onchange="e => Toggle(index, e.Value is true)"
+                     aria-label="Selecionar a fala das @Time(line.At)" />
+              <span class="minutes__time">@Time(line.At)</span>
+              <span class="minutes__text">
+                <strong>@line.Speaker</strong>@(line.Written ? " (escrito)" : ""): @line.SourceText
+                @if (line.TranslatedText is { Length: > 0 } translated)
+                {
+                  <span class="minutes__translation">@translated</span>
+                }
+              </span>
+            </label>
+          </li>
+        }
+      </ol>
+      <button type="button" class="button button--quiet handshake__cancel" @onclick="@(() => Navigation.NavigateTo("/atas"))"><Icon Name="voltar" />Todas as atas</button>
+    }
+    else if (Id is not null)
+    {
+      <p class="login__error" role="alert"><Icon Name="alerta" />Esta ata não existe mais neste computador.</p>
+      <button type="button" class="button button--quiet handshake__cancel" @onclick="@(() => Navigation.NavigateTo("/atas"))"><Icon Name="voltar" />Todas as atas</button>
+    }
+    else
+    {
+      <h1 class="handshake__step">Atas</h1>
+      <p class="handshake__hint">
+        Na chamada, com a conta Plus aberta, o botão “Ata” guarda o que for dito, com a tradução. Fica só neste
+        computador, cifrado com a sua conta do Windows; a outra pessoa é avisada quando a ata liga.
+      </p>
+      @if (_list.Count == 0)
+      {
+        <p class="glossary__empty">Nenhuma ata ainda.</p>
+      }
+      else
+      {
+        <nav class="group" aria-label="Atas guardadas">
+          @foreach (var item in _list)
+          {
+            <button type="button" class="setting-row" @onclick="@(() => Navigation.NavigateTo($"/atas/{item.Id}"))">
+              <span class="setting-row__icon setting-row__icon--indigo"><Icon Name="ata" /></span>
+              <span class="setting-row__label">@item.Peer</span>
+              <span class="setting-row__value">@When(item.StartedAt, item.EndedAt) · @item.Lines @(item.Lines == 1 ? "fala" : "falas")</span>
+              <Icon Name="seta" />
+            </button>
+          }
+        </nav>
+      }
+      <button type="button" class="button button--quiet handshake__cancel" @onclick="@(() => Navigation.NavigateTo("/"))"><Icon Name="voltar" />Voltar</button>
+    }
+  </section>
+</main>
+
+@code {
+    private IReadOnlyList<MinutesSummary> _list = [];
+    private CallMinutes? _minutes;
+    private readonly HashSet<int> _selected = [];
+    private bool _confirmDelete;
+    private string? _notice;
+
+    [Parameter]
+    public string? Id { get; set; }
+
+    protected override void OnInitialized() => Store.Changed += OnStoreChanged;
+
+    protected override void OnParametersSet() => Reload();
+
+    private void Reload()
+    {
+        _selected.Clear();
+        _confirmDelete = false;
+        _notice = null;
+        _minutes = Id is null ? null : Store.Load(Id);
+        _list = Id is null ? Store.List() : [];
+    }
+
+    private void Toggle(int index, bool on)
+    {
+        if (on)
+        {
+            _selected.Add(index);
+        }
+        else
+        {
+            _selected.Remove(index);
+        }
+    }
+
+    private void CopyAll()
+    {
+        ClipboardText.Copy(CallMinutesStore.ToText(_minutes!));
+        _notice = "Ata copiada.";
+    }
+
+    private void CopySelected()
+    {
+        var lines = _selected.Order().Select(i => _minutes!.Lines[i]);
+        ClipboardText.Copy(CallMinutesStore.ToText(_minutes!, lines));
+        _notice = _selected.Count == 1 ? "Trecho copiado." : $"{_selected.Count} trechos copiados.";
+    }
+
+    /// <summary>Texto simples (UTF-8) onde a pessoa escolher: a partir daqui, a cópia é dela.</summary>
+    private void Export()
+    {
+        var minutes = _minutes!;
+        var local = TimeZoneInfo.ConvertTime(minutes.StartedAt, TimeZoneInfo.Local);
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Exportar a ata",
+            FileName = $"Ata {SafeName(minutes.Peer)} {local:yyyy-MM-dd HH'h'mm}.txt",
+            DefaultExt = ".txt",
+            Filter = "Texto (*.txt)|*.txt",
+            AddExtension = true,
+        };
+        if (dialog.ShowDialog() == true)
+        {
+            System.IO.File.WriteAllText(dialog.FileName, CallMinutesStore.ToText(minutes), System.Text.Encoding.UTF8);
+            _notice = $"Ata exportada para {System.IO.Path.GetFileName(dialog.FileName)}.";
+        }
+    }
+
+    private void Delete()
+    {
+        Store.Delete(_minutes!.Id);
+        Navigation.NavigateTo("/atas");
+    }
+
+    private static string SafeName(string name) =>
+        new([.. name.Where(c => !System.IO.Path.GetInvalidFileNameChars().Contains(c))]);
+
+    private static string Time(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, TimeZoneInfo.Local).ToString("HH:mm:ss");
+
+    private static string When(DateTimeOffset started, DateTimeOffset ended)
+    {
+        var local = TimeZoneInfo.ConvertTime(started, TimeZoneInfo.Local);
+        var minutes = Math.Max(1, (int)Math.Round((ended - started).TotalMinutes));
+        return $"{local:dd/MM/yyyy HH:mm} · {minutes} min";
+    }
+
+    private void OnStoreChanged() => InvokeAsync(() =>
+    {
+        if (Id is null)
+        {
+            Reload();
+        }
+        StateHasChanged();
+    });
+
+    public void Dispose() => Store.Changed -= OnStoreChanged;
+}

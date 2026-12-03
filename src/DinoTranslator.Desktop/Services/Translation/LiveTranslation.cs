@@ -76,9 +76,20 @@ public sealed class LiveTranslation(ISpeechTranslationEngine engine, Profile me,
         {
             return null;
         }
-        var translated = _glossary.IsEmpty
+        return await TranslateTextAsync(engine, _glossary, text, source, target, cancellationToken);
+    }
+
+    /// <summary>Texto escrito pelo motor, com o glossário; pronto para a tela (ou null).</summary>
+    public static async Task<string?> TranslateTextAsync(
+        ISpeechTranslationEngine engine, Glossary glossary, string text, string source, string target, CancellationToken cancellationToken)
+    {
+        if (!Languages.NeedsTranslation(source, target))
+        {
+            return null;
+        }
+        var translated = glossary.IsEmpty
             ? await engine.TranslateTextAsync(text, source, target, cancellationToken)
-            : await _glossary.TranslateAsync(text, target, async part => await engine.TranslateTextAsync(part, source, target, cancellationToken) ?? string.Empty);
+            : await glossary.TranslateAsync(text, target, async part => await engine.TranslateTextAsync(part, source, target, cancellationToken) ?? string.Empty);
         return string.IsNullOrEmpty(translated) ? null : Clean(translated);
     }
 

@@ -45,6 +45,15 @@ public class AppMessagesTests
     }
 
     [Fact]
+    public void Aviso_de_ata_vai_e_volta()
+    {
+        var text = AppMessages.Serialize(new MinutesMessage(true));
+
+        Assert.Equal("""{"type":"minutes","recording":true}""", text);
+        Assert.Equal(new MinutesMessage(true), AppMessages.TryParse(text));
+    }
+
+    [Fact]
     public void Mensagem_grande_demais_e_descartada()
     {
         var text = "{\"type\":\"bye\",\"x\":\"" + new string('a', AppMessages.MaxLength) + "\"}";

@@ -175,13 +175,34 @@ public sealed class CallSessionTests : IDisposable
         Assert.False(host.PlusRelayActive);
     }
 
+    [Fact]
+    public async Task Mensagem_escrita_logo_no_comeco_ja_sai_traduzida()
+    {
+        var (host, _) = Session(Dino, relay: false, provider: TranslationProvider.Simulated);
+        var (guest, _) = Session(Anna, relay: false, provider: TranslationProvider.Simulated);
+        await host.AcceptAnswerAsync(await guest.AcceptInviteAsync(await host.CreateInviteAsync()));
+        await host.OnChannelOpen();
+        await host.OnAppMessage(AppMessages.Serialize(new HelloMessage(CanTranslate: true)));
+
+        // A mídia ainda não começou (a tradução da fala espera por ela); o texto não precisa esperar.
+        await host.SendTextAsync("Oi, tudo bem?");
+
+        Assert.Equal("[ru-RU] Oi, tudo bem?", Assert.Single(host.Captions.Transcript).TranslatedText);
+    }
+
     private (CallSession Session, FakeModule Module) Session(
-        Profile profile, bool relay = true, IRelayProvider? plusRelay = null, ConnectionSettings? connection = null)
+        Profile profile, bool relay = true, IRelayProvider? plusRelay = null, ConnectionSettings? connection = null,
+        TranslationProvider provider = TranslationProvider.None)
     {
         var folder = Path.Combine(_folder, profile.Name);
         Directory.CreateDirectory(folder);
         var profiles = new ProfileStore(Path.Combine(folder, "perfil.json"));
         profiles.Save(profile);
+        var translation = new TranslationSettingsStore(Path.Combine(folder, "motores.dat"));
+        if (provider != TranslationProvider.None)
+        {
+            translation.Save(new TranslationSettings(provider, null, null));
+        }
         var connectionStore = new ConnectionSettingsStore(Path.Combine(folder, "conexao.dat"));
         if (connection is not null)
         {
@@ -192,7 +213,7 @@ public sealed class CallSessionTests : IDisposable
             new FakeJs(module),
             profiles,
             new TitleBarState(),
-            new TranslationSettingsStore(Path.Combine(folder, "motores.dat")),
+            translation,
             connectionStore,
             new SpeechEngineFactory(new ModelFolder(Path.Combine(folder, "modelos"))),
             new RendezvousRelay(new HttpClient(_relay), relay ? new Uri("https://encontro.exemplo/") : null),
