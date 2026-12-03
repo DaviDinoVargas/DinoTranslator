@@ -180,6 +180,33 @@ public sealed class ChannelReadMark
     public long LastReadId { get; set; }
 }
 
+/// <summary>
+/// Um arquivo enviado para um canal. Sem mensagem, é um envio ainda não usado (só o dono vê, e
+/// some depois de um dia); com mensagem, vale para quem lê o canal e some junto com ela.
+/// </summary>
+public sealed class Attachment
+{
+    public Guid Id { get; set; }
+
+    public Guid OwnerId { get; set; }
+
+    public Guid ChannelId { get; set; }
+
+    public long? MessageId { get; set; }
+
+    public Message? Message { get; set; }
+
+    public required string FileName { get; set; }
+
+    public required string ContentType { get; set; }
+
+    public AttachmentKind Kind { get; set; }
+
+    public long Size { get; set; }
+
+    public DateTime CreatedAtUtc { get; set; }
+}
+
 public static class Pairs
 {
     /// <summary>O par em ordem fixa, para amizades e conversas diretas terem uma linha só.</summary>

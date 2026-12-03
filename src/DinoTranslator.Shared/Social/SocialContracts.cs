@@ -34,6 +34,9 @@ public static class SocialRoutes
     public const string Reads = "/api/eu/lidas";
     public static string ChannelRead(Guid id) => $"/api/canais/{id}/lida";
     public const string LiveKitWebhook = "/api/livekit/webhook";
+    public static string ChannelAttachments(Guid id) => $"/api/canais/{id}/anexos";
+    public static string Attachment(Guid id) => $"/api/anexos/{id}";
+    public const string Storage = "/api/eu/anexos";
 }
 
 /// <summary>Limites que o servidor aplica (o app usa os mesmos para avisar antes).</summary>
@@ -97,6 +100,7 @@ public sealed record GroupDetails(GroupSummary Group, IReadOnlyList<ChannelInfo>
 /// <param name="Reactions">Reações e quem reagiu.</param>
 /// <param name="Mentions">Contas mencionadas com @usuário (só quem pode ver o canal).</param>
 /// <param name="Reply">A mensagem respondida, resumida para a citação.</param>
+/// <param name="Attachments">Fotos, áudios e arquivos da mensagem.</param>
 public sealed record MessageInfo(
     long Id,
     Guid ChannelId,
@@ -110,7 +114,8 @@ public sealed record MessageInfo(
     IReadOnlyList<ReactionInfo>? Reactions = null,
     IReadOnlyList<Guid>? Mentions = null,
     bool Pinned = false,
-    MessageQuote? Reply = null);
+    MessageQuote? Reply = null,
+    IReadOnlyList<AttachmentInfo>? Attachments = null);
 
 public sealed record ReactionInfo(string Emoji, IReadOnlyList<Guid> Users);
 
@@ -137,7 +142,8 @@ public sealed record CreateChannelRequest(string Name, ChannelKind Kind);
 
 public sealed record CreateInviteRequest(int? MaxUses = null, int? Hours = null);
 
-public sealed record SendMessageRequest(string Content, long? ReplyToId = null);
+/// <param name="Attachments">Anexos já enviados para este canal (com anexo, o texto pode ficar vazio).</param>
+public sealed record SendMessageRequest(string Content, long? ReplyToId = null, IReadOnlyList<Guid>? Attachments = null);
 
 public sealed record EditMessageRequest(string Content);
 

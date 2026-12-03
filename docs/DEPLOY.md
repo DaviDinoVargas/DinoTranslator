@@ -66,6 +66,13 @@ sudo docker compose exec -T postgres pg_dump -U dinotranslator -Fc dinotranslato
 sudo docker compose exec -T postgres pg_restore -U dinotranslator -d dinotranslator --clean < backup-AAAA-MM-DD.dump
 ```
 
+As fotos, áudios e arquivos do chat ficam no volume `anexos-data` (o banco só guarda o registro de
+cada um). Copie o volume junto com o banco:
+
+```bash
+sudo docker run --rm -v dinotranslator_anexos-data:/dados:ro -v "$PWD":/destino alpine tar czf /destino/anexos-$(date +%F).tar.gz -C /dados .
+```
+
 Guarde também o `deploy/.env` (sem ele, as sessões e as chamadas param de valer).
 
 ## 6. Crescer sem ficar lento

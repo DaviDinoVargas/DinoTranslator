@@ -20,6 +20,8 @@ x-api-ambiente: &api-ambiente
   Ice__TurnUrls__0: "turn:${DOMINIO_API:?}:3478?transport=udp"
   Ice__TurnUrls__1: "turn:${DOMINIO_API:?}:3478?transport=tcp"
   Ice__TurnSecret: "${TURN_SECRET:?}"
+  # Fotos, áudios e arquivos do chat: um volume só, compartilhado por todas as réplicas.
+  Storage__Path: /data/anexos
 
 services:
   caddy:
@@ -47,6 +49,8 @@ services:
     image: dinotranslator-api
     restart: unless-stopped
     environment: *api-ambiente
+    volumes:
+      - anexos-data:/data/anexos
     deploy:
       # Mais réplicas = mais conexões e mensagens por segundo; o Caddy reparte entre elas.
       replicas: ${API_REPLICAS:-2}
@@ -192,3 +196,4 @@ volumes:
   caddy-config:
   postgres-data:
   redis-data:
+  anexos-data:

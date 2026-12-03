@@ -2,6 +2,7 @@ using DinoTranslator.Server.Auth;
 using DinoTranslator.Server.Calls;
 using DinoTranslator.Server.Cli;
 using DinoTranslator.Server.Data;
+using DinoTranslator.Server.Files;
 using DinoTranslator.Server.Infrastructure;
 using DinoTranslator.Server.Room;
 using DinoTranslator.Server.Social;
@@ -26,6 +27,7 @@ builder.Services.AddTokenAuthentication();
 builder.Services.AddAuthRateLimits();
 builder.Services.AddRoom(builder.Configuration);
 builder.Services.AddSocial(builder.Configuration);
+builder.Services.AddFiles(builder.Configuration);
 builder.Services.AddVoice(builder.Configuration);
 builder.Services.AddIceServers();
 
@@ -61,6 +63,7 @@ app.UseAuthorization();
 app.MapHealth();
 app.MapAuthEndpoints();
 app.MapSocial();
+app.MapFiles();
 app.MapVoice();
 app.MapIceServers();
 
