@@ -72,7 +72,8 @@ const messages = `[...document.querySelectorAll('.chat-message')].map(m => ({ au
 
 async function login(app, user) {
   await waitFor(app, `!!window.Blazor`, "Blazor", 60000);
-  await app.evaluate(`Blazor.navigateTo('/conta')`);
+  // Repete até chegar: logo na abertura o roteador ainda pode não estar pronto e a navegação se perde.
+  await waitFor(app, `(() => { if (location.pathname !== '/conta') { Blazor.navigateTo('/conta'); return false; } return true; })()`, `tela da conta (${user})`, 60000);
   await waitFor(app, type("Usuário", user), `usuário (${user})`, 30000);
   await waitFor(app, type("Senha", password), `senha (${user})`);
   await waitFor(app, submit("Senha"), `entrar (${user})`);
