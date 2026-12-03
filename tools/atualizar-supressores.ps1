@@ -1,5 +1,5 @@
-# Baixa de novo os supressores de ruído do app (src/DinoTranslator.Desktop/wwwroot/js/vendor) dos
-# pacotes npm listados em ORIGEM.json e confere tudo: o SHA-256 do pacote e o de cada arquivo
+# Baixa de novo as bibliotecas de terceiros do app (src/DinoTranslator.Desktop/wwwroot/js/vendor) dos
+# pacotes npm e endereços listados em ORIGEM.json e confere tudo: o SHA-256 do pacote e o de cada arquivo
 # copiado. Serve para provar de onde os arquivos vieram e para atualizar uma versão (mudando a
 # origem e os SHA-256 no ORIGEM.json, depois de revisar o pacote novo).
 #
@@ -43,6 +43,22 @@ foreach ($pacote in $manifest.pacotes) {
         Write-Host ("{0,-10} {1}" -f $(if ($noApp -eq $esperado) { "ok" } else { "NO APP ≠" }), $relativo)
         if ($noApp -ne $esperado) { $problemas++ }
     }
+}
+# Arquivos fora do npm (o modelo do recorte de pessoa e a licença do MediaPipe).
+$permitidas = @("https://storage.googleapis.com/mediapipe-models/", "https://raw.githubusercontent.com/google-ai-edge/mediapipe/")
+foreach ($avulso in $manifest.avulsos) {
+    if (-not ($permitidas | Where-Object { $avulso.origem.StartsWith($_, [StringComparison]::Ordinal) })) { throw "Origem não permitida: $($avulso.origem)" }
+    $baixado = Join-Path $Trabalho ([IO.Path]::GetFileName($avulso.arquivo))
+    Invoke-WebRequest -Uri $avulso.origem -OutFile $baixado -UseBasicParsing
+    if ((Sha256 $baixado) -ne $avulso.sha256) { Write-Host "DIFERENTE  $($avulso.arquivo)"; $problemas++; continue }
+    $para = Join-Path $vendor $avulso.arquivo
+    if ($Copiar) {
+        New-Item -ItemType Directory -Force (Split-Path $para) | Out-Null
+        Copy-Item $baixado $para -Force
+    }
+    $noApp = if (Test-Path $para) { Sha256 $para } else { "" }
+    Write-Host ("{0,-10} {1}" -f $(if ($noApp -eq $avulso.sha256) { "ok" } else { "NO APP ≠" }), $avulso.arquivo)
+    if ($noApp -ne $avulso.sha256) { $problemas++ }
 }
 Remove-Item -Recurse -Force $Trabalho
 if ($problemas -gt 0) { throw "$problemas arquivo(s) não conferem." }

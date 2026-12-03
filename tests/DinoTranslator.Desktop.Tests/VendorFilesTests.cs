@@ -40,6 +40,20 @@ public sealed class VendorFilesTests
                 listed.Add(file.Name);
             }
         }
+        // Arquivos fora do npm (o modelo do recorte de pessoa e a licença): só de endereços conhecidos.
+        foreach (var single in manifest.RootElement.GetProperty("avulsos").EnumerateArray())
+        {
+            var origin = single.GetProperty("origem").GetString()!;
+            Assert.True(
+                origin.StartsWith("https://storage.googleapis.com/mediapipe-models/", StringComparison.Ordinal)
+                || origin.StartsWith("https://raw.githubusercontent.com/google-ai-edge/mediapipe/", StringComparison.Ordinal),
+                $"origem não permitida: {origin}");
+            var name = single.GetProperty("arquivo").GetString()!;
+            var path = Path.Combine(Vendor, name.Replace('/', Path.DirectorySeparatorChar));
+            Assert.True(File.Exists(path), $"falta {name}");
+            Assert.Equal(single.GetProperty("sha256").GetString(), Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path))));
+            listed.Add(name);
+        }
 
         var unlisted = Directory.EnumerateFiles(Vendor, "*", SearchOption.AllDirectories)
             .Select(f => Path.GetRelativePath(Vendor, f).Replace(Path.DirectorySeparatorChar, '/'))
