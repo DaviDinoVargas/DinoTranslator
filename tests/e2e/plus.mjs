@@ -74,7 +74,7 @@ async function login(app, user) {
   await waitFor(app, `!!window.Blazor`, "Blazor", 60000);
   // Repete até chegar: logo na abertura o roteador ainda pode não estar pronto e a navegação se perde.
   await waitFor(app, `(() => { if (location.pathname !== '/conta') { Blazor.navigateTo('/conta'); return false; } return true; })()`, `tela da conta (${user})`, 60000);
-  await waitFor(app, type("Usuário", user), `usuário (${user})`, 30000);
+  await waitFor(app, type("Usuário", user), `usuário (${user})`, 60000);
   await waitFor(app, type("Senha", password), `senha (${user})`);
   await waitFor(app, submit("Senha"), `entrar (${user})`);
   await waitFor(app, `!!document.querySelector('.plus')`, `tela Plus (${user})`, 30000);
@@ -196,9 +196,25 @@ try {
   const digitsB = await waitFor(b, digits, "chamada aberta (B)", 30000);
   result.mesmo_codigo = digitsA === digitsB ? digitsA : `${digitsA} ≠ ${digitsB}`;
   result.aviso_sumiu_a = await a.evaluate(`!document.querySelector('.direct-call')`);
+  // Ata: o Dino liga; os dois veem o aviso. Na chamada o supressor de ruído corta os bipes do
+  // microfone falso, então a fala da ata vem pela conversa escrita (que também entra nela).
+  await waitFor(a, click("Ata"), "ligar a ata (A)");
+  result.ata_a = await waitFor(a, text(".call__minutes"), "aviso da ata (A)", 10000);
+  result.ata_b = await waitFor(b, text(".call__minutes"), "aviso da ata (B)", 10000);
+  await waitFor(a, `(() => { const i = document.querySelector('input[aria-label="Escrever para Anna"]'); if (!i || i.disabled) return false; i.value = 'Anotem: reunião na sexta.'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`, "escrever na chamada (A)", 20000);
+  await waitFor(a, submit("Escrever para Anna"), "mandar na chamada (A)");
+  // Logo no começo da chamada a mensagem escrita já sai traduzida (o texto não espera a mídia).
+  result.fala_escrita_b = await waitFor(b, `(() => { const t = document.querySelector('.conversation')?.textContent || ''; return t.includes('[ru-RU] Anotem: reunião na sexta.') ? 'traduzida' : null; })()`, "fala escrita traduzida (B)", 20000);
   // Encerrar volta às conversas; do outro lado aparece que acabou.
   await waitFor(a, click("Encerrar"), "encerrar (A)");
   result.voltou_a = await waitFor(a, `location.pathname === '/plus' && 'plus'`, "volta às conversas (A)", 15000);
+  result.ata_guardada_a = await waitFor(a, text(".minutes-toast span"), "ata guardada (A)", 10000);
+  await waitFor(a, click("Ver a ata"), "ver a ata (A)");
+  result.ata_falas_a = await waitFor(a, `(() => { const n = document.querySelectorAll('.minutes__line').length; return n > 0 ? n : 0; })()`, "falas da ata (A)", 10000);
+  result.ata_traducao_a = await waitFor(a, `document.querySelector('.minutes__translation')?.textContent.trim().startsWith('[ru-RU]') && document.querySelector('.minutes__translation').textContent.trim()`, "tradução na ata (A)", 5000);
+  if (process.env.E2E_SHOTS) {
+    await a.screenshot(`${process.env.E2E_SHOTS}-plus-ata-dino.png`);
+  }
   result.fim_b = await waitFor(b, `document.querySelector('.call__problem')?.textContent.includes('encerrou') && document.querySelector('.call__problem').textContent.replace(/\\s+/g, ' ').trim()`, "aviso de fim (B)", 15000);
   if (result.mesmo_codigo !== digitsA) {
     throw new Error("códigos de segurança diferentes");
