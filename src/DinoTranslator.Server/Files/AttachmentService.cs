@@ -43,10 +43,7 @@ public sealed class AttachmentService(AppDbContext db, SocialAccess access, Atta
             return Problem.NotFound;
         }
         var channel = readable.Channel;
-        if (channel.Kind == ChannelKind.Voice)
-        {
-            return Problem.Invalid("Canal de voz não tem mensagens.");
-        }
+        // Canal de voz também tem conversa escrita: é o chat de quem está (ou vai entrar) na chamada.
         if (channel.IsDirect && await access.BlockedAsync(userId, channel.OtherDirectUser(userId)!.Value, cancellationToken))
         {
             return Problem.Forbidden("Não é possível mandar arquivos para esta pessoa.");

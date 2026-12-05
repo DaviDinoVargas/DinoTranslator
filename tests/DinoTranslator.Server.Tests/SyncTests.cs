@@ -105,7 +105,11 @@ public sealed class SyncTests : IDisposable
         Assert.Equal(second.Id, marked.LastReadId);
         Assert.Equal(second.Id, back.LastReadId);
         Assert.Equal(second.Id, future.LastReadId);
-        Assert.Equal([new ChannelRead(text.Id, second.Id, group.Group.Id, second.Id)], reads);
+        // O canal de voz (com o chat da chamada) também tem marca de lida.
+        var voice = group.Channels.First(c => c.Kind == ChannelKind.Voice);
+        Assert.Equal(
+            [new ChannelRead(text.Id, second.Id, group.Group.Id, second.Id), new ChannelRead(voice.Id, 0, group.Group.Id, 0)],
+            reads.OrderBy(r => r.ChannelId == text.Id ? 0 : 1));
         Assert.Empty(await OkAsync<List<ChannelRead>>(anna.GetAsync(SocialRoutes.Reads)));
         Assert.Empty(await OkAsync<List<ChannelRead>>(outsider.GetAsync(SocialRoutes.Reads)));
         Assert.Equal(HttpStatusCode.NotFound, byOutsider.StatusCode);

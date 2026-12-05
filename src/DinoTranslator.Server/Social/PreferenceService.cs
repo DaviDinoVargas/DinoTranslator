@@ -67,7 +67,7 @@ public sealed class PreferenceService(AppDbContext db, SocialAccess access, Noti
     {
         var groups = db.GroupMembers.Where(m => m.UserId == userId).Select(m => m.GroupId);
         var channels = db.Channels.AsNoTracking().Where(c =>
-            (c.Kind == ChannelKind.Text && c.GroupId != null && groups.Contains(c.GroupId.Value)) ||
+            (c.Kind != ChannelKind.Direct && c.GroupId != null && groups.Contains(c.GroupId.Value)) ||
             (c.Kind == ChannelKind.Direct && (c.DirectLowId == userId || c.DirectHighId == userId)));
         return (from channel in channels
                 join read in db.ChannelReads.Where(r => r.UserId == userId) on channel.Id equals read.ChannelId into reads
