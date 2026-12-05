@@ -457,6 +457,28 @@ try {
       c.close();
     }
   }
+  // Conversa escrita da chamada em grupo: os dois no canal de voz "Conversa" do grupo; o Dino
+  // escreve no painel ao lado e a Anna, com o painel fechado, vê o contador e lê traduzido.
+  // Abrir o grupo seleciona o #geral quando termina de carregar: clica no canal de voz até ele ficar.
+  const voiceChannel = `(() => { if (document.querySelector('.voice')) return true; [...document.querySelectorAll('button.channel')].find(c => c.textContent.trim().startsWith('Conversa'))?.click(); return false; })()`;
+  for (const [app, who] of [[a, "A"], [b, "B"]]) {
+    await app.evaluate(`Blazor.navigateTo('/plus'); true`);
+    await waitFor(app, click("Grupo Família"), `abrir o grupo (${who})`, 15000);
+    await waitFor(app, `document.querySelector('.chat__title')?.textContent.includes('#geral')`, `grupo aberto de novo (${who})`, 15000);
+    await waitFor(app, voiceChannel, `canal de voz (${who})`, 15000);
+  }
+  await waitFor(a, click("Abrir a conversa escrita"), "abrir a conversa da chamada (A)");
+  await waitFor(a, `!!document.querySelector('.voice__chat [aria-label="Escrever mensagem"]')`, "conversa da chamada aberta (A)", 10000);
+  await waitFor(a, type("Escrever mensagem", "Entro na chamada em um minuto"), "escrever na chamada (A)");
+  await waitFor(a, submit("Escrever mensagem"), "enviar na chamada (A)");
+  result.conversa_chamada_contador_b = await waitFor(b, text(".voice__chat-badge"), "contador de mensagens (B)", 20000);
+  result.aviso_chamada_b = await waitFor(b, `(() => { const n = [...document.querySelectorAll('.alert')].find(n => n.textContent.includes('Entro na chamada')); const t = n?.querySelector('.alert__title')?.textContent.replace(/\\s+/g, ' ').trim(); return t && !t.includes('#') ? t : null; })()`, "aviso sem # do canal de voz (B)", 10000);
+  await waitFor(b, click("Abrir a conversa escrita"), "abrir a conversa da chamada (B)");
+  result.conversa_chamada_b = await waitFor(b, `(() => { const m = ${messages}.find(m => m.original?.includes('Entro na chamada')); return m?.texto?.startsWith('[ru-RU]') ? m.texto : null; })()`, "mensagem da chamada traduzida (B)", 20000);
+  result.contador_zerado_b = await b.evaluate(`!document.querySelector('.voice__chat-badge')`);
+  if (process.env.E2E_SHOTS) {
+    await b.screenshot(`${process.env.E2E_SHOTS}-plus-conversa-chamada-anna.png`);
+  }
   if (result.mesmo_codigo !== digitsA) {
     throw new Error("códigos de segurança diferentes");
   }

@@ -151,7 +151,8 @@ public sealed class MessageAlerts : IDisposable
         {
             if (_state.Details(group.Id)?.Channels.FirstOrDefault(c => c.Id == channelId) is { } channel)
             {
-                return (group.Id, $"{group.Name} · #{channel.Name}");
+                // Canal de voz (a conversa escrita da chamada) aparece sem o "#".
+                return (group.Id, channel.Kind == ChannelKind.Voice ? $"{group.Name} · {channel.Name}" : $"{group.Name} · #{channel.Name}");
             }
         }
         return (null, "conversa");

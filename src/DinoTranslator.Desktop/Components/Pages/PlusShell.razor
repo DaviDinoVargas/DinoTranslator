@@ -92,7 +92,7 @@ else
           @foreach (var voiceChannel in group.Channels.Where(c => c.Kind == ChannelKind.Voice))
           {
             var inside = State.VoiceMembers(voiceChannel.Id);
-            <button type="button" class="channel @(State.SelectedChannel == voiceChannel.Id ? "channel--on" : "")" @onclick="() => State.SelectChannelAsync(voiceChannel.Id)">
+            <button type="button" class="channel @(State.SelectedChannel == voiceChannel.Id ? "channel--on" : "") @(State.Unread(voiceChannel) ? "channel--unread" : "")" @onclick="() => State.SelectChannelAsync(voiceChannel.Id)">
               <Icon Name="som" Class="channel__icon" />@voiceChannel.Name
               @if (inside.Count > 0)
               {
