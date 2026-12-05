@@ -117,6 +117,7 @@ Controles do servidor da versão paga (contas, grupos, chat e chamadas em grupo)
 - Convites de 10 caracteres aleatórios (cerca de 50 bits), com validade (até 30 dias) e limite de usos contados no próprio banco.
 - Bloqueio: quem bloqueou não aparece para quem foi bloqueado (pedido de amizade responde "não existe") e a conversa direta é recusada. Conversa direta só entre amigos ou quem divide um grupo.
 - Mensagens até 4.000 caracteres, guardadas como foram escritas e mostradas sempre como texto. O servidor não traduz nem manda texto a serviços de fora.
+- O canal de voz tem a conversa escrita da chamada com as mesmas regras do canal de texto: só membros do grupo leem e escrevem, com os mesmos limites, anexos e marca de lida. Entrar na conversa não entra na chamada.
 - Limites por conta: 10 mensagens a cada 10 s e 60 ações por minuto; no hub, limite por conexão e mensagens de até 64 KB.
 - Quem sai ou é removido de um grupo é tirado na hora dos grupos do SignalR em todas as instâncias: não recebe mais nada dele.
 - A antiga sala de duas pessoas foi removida: num servidor com muitas contas ela mandaria presença e sinais à conta errada.

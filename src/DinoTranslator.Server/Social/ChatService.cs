@@ -50,10 +50,7 @@ public sealed partial class ChatService(AppDbContext db, SocialAccess access, No
             return Problem.NotFound;
         }
         var channel = readable.Channel;
-        if (channel.Kind == ChannelKind.Voice)
-        {
-            return Problem.Invalid("Canal de voz não tem mensagens.");
-        }
+        // Canal de voz também tem conversa escrita: é o chat de quem está (ou vai entrar) na chamada.
         var attachmentIds = request?.Attachments?.Distinct().ToList() ?? [];
         if (attachmentIds.Count > AttachmentLimits.MaxPerMessage)
         {

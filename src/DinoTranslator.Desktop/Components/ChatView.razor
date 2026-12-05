@@ -374,6 +374,8 @@
     <input class="composer__input" type="text" @bind="_draft" @bind:event="oninput" @bind:after="TypedAsync" maxlength="@SocialLimits.MaxMessageLength"
            placeholder="@($"Mensagem em {LanguageName(MyLanguage)}")" aria-label="Escrever mensagem" autocomplete="off"
            readonly="@Dictating" />
+    @if (!NoMicrophone)
+    {
     <button type="button" class="composer__mic @(Dictating ? "composer__mic--on" : "")" @onclick="ToggleDictationAsync"
             disabled="@(_dictation.State == DictationState.Finishing || _recording)" aria-pressed="@(Dictating ? "true" : "false")"
             aria-label="@(Dictating ? "Parar o ditado" : "Ditar mensagem")" title="@(Dictating ? "Parar o ditado" : "Ditar mensagem")">
@@ -384,6 +386,7 @@
             title="@(_recording ? "Terminar a mensagem de voz" : "Gravar mensagem de voz")">
       <Icon Name="gravar" />
     </button>
+    }
     <button type="submit" class="composer__send" disabled="@(!CanSend)" aria-label="Enviar" title="Enviar">
       <Icon Name="enviar" />
     </button>
@@ -427,6 +430,10 @@
 
     [Parameter]
     public string Title { get; set; } = "";
+
+    /// <summary>Sem ditado nem mensagem de voz (no painel estreito da chamada em grupo, onde o microfone é da chamada).</summary>
+    [Parameter]
+    public bool NoMicrophone { get; set; }
 
     private ChannelMessages Messages => State.Messages(Channel.Id);
 

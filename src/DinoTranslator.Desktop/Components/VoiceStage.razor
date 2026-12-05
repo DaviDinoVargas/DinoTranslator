@@ -7,12 +7,24 @@
 @inject TimeProvider Time
 
 @* Canal de voz: quem está nele, entrar e sair, quadros de vídeo e tela, legendas no idioma de
-   quem vê e a supressão de ruído. Os quadros são desenhados pelo group-call.js dentro do grid. *@
+   quem vê, a supressão de ruído e a conversa escrita da chamada (ao lado, traduzida como qualquer
+   canal). Os quadros são desenhados pelo group-call.js dentro do grid. *@
 <div class="voice" data-na-chamada="@(InCall ? "sim" : "nao")" data-pessoas="@Call.Participants.Count">
   <header class="chat__head">
     <p class="chat__title"><Icon Name="som" Class="icon--inline" />@Title</p>
     <p class="chat__note">@(InCall ? $"{Call.Participants.Count} na chamada" : $"{State.VoiceMembers(Channel.Id).Count} na chamada")</p>
+    <button type="button" class="icon-button voice__chat-toggle @(_chat ? "icon-button--on" : "")" title="Conversa escrita da chamada"
+            aria-label="@(_chat ? "Fechar a conversa escrita" : "Abrir a conversa escrita")" aria-pressed="@(_chat ? "true" : "false")" @onclick="ToggleChat">
+      <Icon Name="conversa" />
+      @if (!_chat && _unseen > 0)
+      {
+        <span class="voice__chat-badge" aria-label="@($"{_unseen} mensagem(ns) nova(s)")">@(_unseen > 9 ? "9+" : _unseen.ToString())</span>
+      }
+    </button>
   </header>
+
+  <div class="voice__body">
+  <div class="voice__main">
 
   <div class="voice__grid @(InCall ? "" : "voice__grid--hidden")" @ref="_grid"></div>
 
@@ -147,6 +159,15 @@
   {
     <p class="chat__note"><Icon Name="info" />@(State.Translator.Problem ?? "Sem tradução neste computador.") A sua fala não gera legendas.</p>
   }
+  </div>
+
+  @if (_chat)
+  {
+    <aside class="voice__chat" aria-label="Conversa escrita da chamada">
+      <ChatView Channel="Channel" Title="Conversa da chamada" NoMicrophone="true" />
+    </aside>
+  }
+  </div>
 </div>
 
 @code {
@@ -154,6 +175,27 @@
     private Guid? PhotoOf(GroupParticipant person) => Guid.TryParseExact(person.Id, "N", out var id) ? State.Photo(id) : null;
 
     private ElementReference _grid;
+    private bool _chat;
+    private int _unseen;
+
+    // A conversa escrita fica ao lado; fechada, conta o que chegou para mostrar no botão.
+    private void ToggleChat()
+    {
+        _chat = !_chat;
+        _unseen = 0;
+    }
+
+    private void OnMessage(MessageInfo message)
+    {
+        if (message.ChannelId == Channel.Id && !_chat && State.Me?.Id != message.Author.Id)
+        {
+            _ = InvokeAsync(() =>
+            {
+                _unseen++;
+                StateHasChanged();
+            });
+        }
+    }
     private NoiseControls? _noiseControls;
     private bool _noise;
     private bool _volumes;
@@ -196,7 +238,11 @@
         }
     }
 
-    protected override void OnInitialized() => Call.Changed += OnChanged;
+    protected override void OnInitialized()
+    {
+        Call.Changed += OnChanged;
+        State.MessageArrived += OnMessage;
+    }
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
 
@@ -237,6 +283,7 @@
     public async ValueTask DisposeAsync()
     {
         Call.Changed -= OnChanged;
+        State.MessageArrived -= OnMessage;
         if (_meterBound)
         {
             try

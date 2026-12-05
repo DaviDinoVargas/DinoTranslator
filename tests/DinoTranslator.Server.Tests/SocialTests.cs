@@ -327,7 +327,8 @@ public sealed class SocialTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.BadRequest, (await dino.Http.PostAsJsonAsync(SocialRoutes.ChannelMessages(text.Id), new SendMessageRequest("   "))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await dino.Http.PostAsJsonAsync(SocialRoutes.ChannelMessages(text.Id), new SendMessageRequest(new string('a', SocialLimits.MaxMessageLength + 1)))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await dino.Http.PostAsJsonAsync(SocialRoutes.ChannelMessages(voice.Id), new SendMessageRequest("oi"))).StatusCode);
+        // O canal de voz tem o chat da chamada.
+        Assert.Equal("oi", (await OkAsync<MessageInfo>(dino.Http.PostAsJsonAsync(SocialRoutes.ChannelMessages(voice.Id), new SendMessageRequest("oi")))).Content);
 
         var statuses = new List<HttpStatusCode>();
         for (var i = 0; i < 12; i++)
