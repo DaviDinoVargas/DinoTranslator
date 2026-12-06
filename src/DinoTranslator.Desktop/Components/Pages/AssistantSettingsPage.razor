@@ -1,0 +1,119 @@
+@page "/configuracoes/assistente"
+@using DinoTranslator.Shared.Assistant
+@inject DinoTranslator.Desktop.Services.Plus.PlusState Plus
+@inject DinoTranslator.Desktop.Services.Plus.PlusApi Api
+@inject NavigationManager Navigation
+
+@* A assistente do Pro: o aceite (o que vai para o provedor externo e o que fica no servidor), os créditos do mês
+   e o uso de cada recurso. Desligar aqui vale para tudo; cada conversa também tem o seu ajuste. *@
+<main class="handshake">
+  <section class="handshake__panel assistant-settings">
+    <div class="handshake__top">
+      <span class="setting-row__icon setting-row__icon--laranja"><Icon Name="assistente" /></span>
+      <p class="handshake__kicker">Configurações · Pro</p>
+    </div>
+    <h1 class="handshake__step">Assistente</h1>
+    <p class="handshake__hint">Tradução que entende o contexto, resumo da chamada, correção, explicações e sugestões de resposta.</p>
+
+    @if (!Plus.Plus)
+    {
+      <p class="chat__note"><Icon Name="info" />Entre na sua conta para ver a assistente.</p>
+      <button type="button" class="button" @onclick="@(() => Navigation.NavigateTo("/conta"))">Abrir a conta</button>
+    }
+    else if (_status is null)
+    {
+      <p class="chat__note" role="status"><Icon Name="relogio" />@(_error ?? "Carregando…")</p>
+    }
+    else
+    {
+      @if (!_status.Available)
+      {
+        <p class="chat__note"><Icon Name="info" />O seu servidor ainda não tem a assistente ligada. A tradução continua no computador.</p>
+      }
+      else if (!_status.Pro)
+      {
+        <p class="chat__note"><Icon Name="info" />Os recursos da assistente fazem parte do plano Pro. A sua conta é Plus.</p>
+      }
+
+      <div class="assistant-settings__consent">
+        <p class="group-title">O que vai para a assistente</p>
+        <p class="assistant-settings__text">@AssistantConsentText.Text</p>
+        <p class="assistant-settings__meta">Provedor externo: <strong>@_status.Provider</strong></p>
+        @if (_status.ConsentedAt is { } since)
+        {
+          <p class="chat__notice" role="status"><Icon Name="ok" />Assistente ligada desde @since.ToLocalTime().ToString("dd/MM/yyyy HH:mm").</p>
+          <button type="button" class="button button--quiet" disabled="@_saving" @onclick="() => ConsentAsync(false)"><Icon Name="fechar" />Desligar a assistente</button>
+        }
+        else
+        {
+          <button type="button" class="button button--primary" disabled="@_saving" @onclick="() => ConsentAsync(true)"><Icon Name="ok" />Li e quero ligar a assistente</button>
+        }
+      </div>
+
+      @if (_status.Pro)
+      {
+        <p class="group-title">Créditos deste mês</p>
+        <div class="assistant-settings__credits">
+          @* Sem style inline (a CSP do app não deixa): a barra anda de 5 em 5%. *@
+          <div class="download__bar" role="meter" aria-label="Créditos usados" aria-valuemin="0" aria-valuemax="@_status.CreditsTotal" aria-valuenow="@Math.Min(_status.CreditsUsed, _status.CreditsTotal)">
+            <span class="download__fill download__fill--@Step(_status.CreditsUsed, _status.CreditsTotal) @(_status.CreditsLeft == 0 ? "assistant-settings__fill--end" : "")"></span>
+          </div>
+          <p class="assistant-settings__meta">
+            <span class="assistant-settings__left">@_status.CreditsLeft de @_status.CreditsTotal créditos sobrando</span>
+            · voltam em @_status.RenewsAt.ToLocalTime().ToString("dd/MM")
+          </p>
+        </div>
+        <ul class="assistant-settings__features">
+          @foreach (var feature in _status.Features)
+          {
+            <li>
+              <span>@AssistantFeatures.Name(feature.Feature)</span>
+              <span class="assistant-settings__count">@feature.Used de @feature.Limit</span>
+            </li>
+          }
+        </ul>
+        <p class="assistant-settings__meta">Se a assistente não responder ou os créditos acabarem, a tradução segue no computador, sem parar a conversa.</p>
+      }
+
+      @if (_error is not null)
+      {
+        <p class="login__error" role="alert"><Icon Name="alerta" />@_error</p>
+      }
+    }
+
+    <button type="button" class="button button--quiet handshake__cancel" @onclick="@(() => Navigation.NavigateTo("/"))"><Icon Name="voltar" />Voltar</button>
+  </section>
+</main>
+
+@code {
+    private AssistantStatus? _status;
+    private bool _saving;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Plus.Plus)
+        {
+            var result = await Api.AssistantStatusAsync();
+            _status = result.Value;
+            _error = result.Error;
+        }
+    }
+
+    private async Task ConsentAsync(bool accepted)
+    {
+        _saving = true;
+        _error = null;
+        var result = await Api.AssistantConsentAsync(accepted);
+        _saving = false;
+        if (result.Value is { } status)
+        {
+            _status = status;
+        }
+        _error = result.Error;
+    }
+
+    /// <summary>A parte usada, arredondada para cima de 5 em 5 (um uso já aparece).</summary>
+    public static int Step(int used, int total) =>
+        total <= 0 ? 100 : (int)Math.Clamp(Math.Ceiling(used * 20.0 / total) * 5, 0, 100);
+}

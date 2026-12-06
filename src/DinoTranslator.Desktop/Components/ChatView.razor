@@ -73,6 +73,16 @@
             <option value="@NotifyLevel.None">Nenhum</option>
           </select>
         </label>
+        @if (State.Pro)
+        {
+          <label class="engines__row">
+            <span>Assistente (Pro)</span>
+            <select value="@(Conversation.NoAssistant ? "desligada" : "ligada")" @onchange="ChangeAssistantAsync" aria-label="Assistente nesta conversa">
+              <option value="ligada">Ligada</option>
+              <option value="desligada">Desligada: nada desta conversa vai para a assistente</option>
+            </select>
+          </label>
+        }
       </div>
     </div>
   }
@@ -802,6 +812,8 @@
 
     private Task ChangeNotifyAsync(ChangeEventArgs e) =>
         SaveConversation(Conversation with { Notify = Enum.TryParse<NotifyLevel>(e.Value?.ToString(), out var level) && Enum.IsDefined(level) ? level : NotifyLevel.All });
+
+    private Task ChangeAssistantAsync(ChangeEventArgs e) => SaveConversation(Conversation with { NoAssistant = e.Value?.ToString() == "desligada" });
 
     private Task SaveConversation(ConversationPreference conversation)
     {

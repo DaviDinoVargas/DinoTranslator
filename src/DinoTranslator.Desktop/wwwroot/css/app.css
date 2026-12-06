@@ -4508,3 +4508,60 @@ kbd {
   line-height: 17px;
   text-align: center;
 }
+
+/* Assistente (Pro): aceite, créditos e uso do mês. */
+.assistant-settings__consent {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.assistant-settings__text {
+  margin: 0;
+  color: var(--texto-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.assistant-settings__credits {
+  display: grid;
+  gap: 8px;
+}
+
+.assistant-settings__fill--end {
+  background: var(--vermelho);
+}
+
+.assistant-settings__meta {
+  margin: 0;
+  color: var(--texto-3);
+  font-size: 12.5px;
+}
+
+.assistant-settings__left {
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.assistant-settings__features {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assistant-settings__features li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--raio);
+  background: var(--preenchimento);
+  font-size: 13px;
+}
+
+.assistant-settings__count {
+  color: var(--texto-2);
+  font-variant-numeric: tabular-nums;
+}
