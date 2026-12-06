@@ -4565,3 +4565,68 @@ kbd {
   color: var(--texto-2);
   font-variant-numeric: tabular-nums;
 }
+
+/* Resumo da chamada pela assistente (Pro), em cima das falas da ata. */
+.minutes__summary {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--vidro-borda);
+  border-radius: var(--raio-g);
+  background: var(--vidro);
+}
+
+.minutes__summary .group-title {
+  margin: 0;
+}
+
+.minutes__summary-text {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.minutes__summary-label {
+  margin: 4px 0 0;
+  color: var(--texto-3);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.minutes__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.minutes__chips li {
+  padding: 3px 10px;
+  border-radius: var(--pilula);
+  background: var(--preenchimento);
+  font-size: 13px;
+}
+
+.minutes__tasks {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.minutes__tasks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.minutes__when {
+  color: var(--texto-2);
+  font-size: 12.5px;
+}

@@ -158,6 +158,7 @@ Controles do servidor da versão paga (contas, grupos, chat e chamadas em grupo)
 - Só conta Pro com o plano valendo (conferido no banco a cada pedido, além do token); limite por conta de 30 pedidos por minuto, limite mensal por recurso e créditos do mês conferidos antes de chamar.
 - O livro de consumo guarda conta, recurso, modelo, tokens, custo, tempo e resultado; nunca o texto da conversa. Falha ou prazo estourado (25 s) do provedor não custa nem conta uso, e o app segue com a tradução local.
 - O cache das respostas (para não pagar duas vezes o mesmo pedido) vale no máximo 24 h e é separado por conversa (ou por conta, fora de conversa): a chave é um hash, e ninguém descobre pelo custo ou pela demora o que outra pessoa mandou para a assistente.
+- Resumo da chamada: a ata só sai do computador quando a pessoa aperta "Resumir com a assistente"; o pedido é conferido (idioma, até 3.000 falas e 200 mil caracteres, corpo de até 1 MB só nesta rota), a transcrição vai numa linha por fala e as instruções dizem que o que estiver nela é conversa, não ordem. A resposta vem em JSON com esquema fechado e é cortada nos limites antes de chegar ao app; o resumo fica guardado na ata, cifrada com a conta do Windows.
 - O provedor falso (`Assistant:Provider=falso`, respostas de teste sem rede) avisa no log ao subir; serve só para os testes.
 
 ### 5.7 Infraestrutura
