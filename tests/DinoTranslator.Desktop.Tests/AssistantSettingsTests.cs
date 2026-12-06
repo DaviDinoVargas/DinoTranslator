@@ -27,6 +27,25 @@ public sealed class AssistantSettingsTests
         Assert.Null(off.With(off.For(channel) with { NoAssistant = false }).Conversations);
     }
 
+    [Theory]
+    [InlineData(System.Net.HttpStatusCode.PaymentRequired, true)]
+    [InlineData(System.Net.HttpStatusCode.TooManyRequests, true)]
+    [InlineData(System.Net.HttpStatusCode.ServiceUnavailable, true)]
+    [InlineData(System.Net.HttpStatusCode.Forbidden, true)]
+    [InlineData(System.Net.HttpStatusCode.RequestTimeout, true)]
+    [InlineData(System.Net.HttpStatusCode.UnprocessableEntity, false)]
+    [InlineData(System.Net.HttpStatusCode.NotFound, false)]
+    [InlineData(System.Net.HttpStatusCode.BadRequest, false)]
+    public void Credito_acabado_ou_assistente_fora_pausam_a_assistente(System.Net.HttpStatusCode status, bool pauses) =>
+        Assert.Equal(pauses, DinoTranslator.Desktop.Services.Plus.AssistantClient.Pauses(status));
+
+    [Fact]
+    public void Correcao_igual_ao_rascunho_nao_conta_como_mudanca()
+    {
+        Assert.False(new AssistantCorrection("Oi, tudo bem?", []).Changed(" Oi, tudo bem? "));
+        Assert.True(new AssistantCorrection("Oi, tudo bem?", []).Changed("oi tudo bem"));
+    }
+
     [Fact]
     public void Status_conta_os_creditos_que_sobram()
     {

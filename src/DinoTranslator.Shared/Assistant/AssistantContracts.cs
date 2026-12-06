@@ -6,6 +6,10 @@ public static class AssistantRoutes
     public const string Status = "/api/assistente/estado";
     public const string Consent = "/api/assistente/consentimento";
     public const string Summary = "/api/assistente/resumo";
+    public const string Translate = "/api/assistente/traducao";
+    public const string Correct = "/api/assistente/correcao";
+    public const string Explain = "/api/assistente/explicacao";
+    public const string Suggest = "/api/assistente/sugestoes";
 }
 
 /// <summary>Os recursos da assistente do Pro; cada um tem o seu limite mensal.</summary>
@@ -134,3 +138,47 @@ public sealed record CallSummary(
 /// <param name="Who">Quem ficou de fazer (vazio se a conversa não disse).</param>
 /// <param name="When">Prazo dito na conversa (vazio se não houve).</param>
 public sealed record SummaryTask(string What, string Who, string When);
+
+/// <summary>Limites da assistente no chat.</summary>
+public static class ChatAssistantLimits
+{
+    /// <summary>Quantas mensagens anteriores vão como contexto.</summary>
+    public const int ContextMessages = 8;
+
+    /// <summary>Cada mensagem do contexto é cortada neste tamanho.</summary>
+    public const int ContextMessageLength = 500;
+
+    public const int MaxNotes = 5;
+    public const int MaxNoteLength = 200;
+    public const int MaxExplanationLength = 1500;
+    public const int Suggestions = 3;
+    public const int MaxSuggestionLength = 200;
+
+    /// <summary>Quantos termos do glossário vão no pedido.</summary>
+    public const int MaxGlossaryTerms = 60;
+}
+
+/// <summary>Traduzir com a assistente uma mensagem que já está na conversa (o servidor busca o texto e o contexto).</summary>
+public sealed record AssistantTranslateRequest(Guid ChannelId, long MessageId, string Target);
+
+public sealed record AssistantTranslation(string Text);
+
+/// <summary>Revisar o rascunho antes de mandar, no idioma em que foi escrito.</summary>
+public sealed record AssistantCorrectRequest(Guid ChannelId, string Text, string Language);
+
+/// <param name="Text">O texto revisado (igual ao original se não havia o que mudar).</param>
+/// <param name="Notes">O que mudou, em poucas palavras, no idioma do texto.</param>
+public sealed record AssistantCorrection(string Text, IReadOnlyList<string> Notes)
+{
+    public bool Changed(string original) => !string.Equals(Text.Trim(), original.Trim(), StringComparison.Ordinal);
+}
+
+/// <summary>Explicar expressões e referências culturais de uma mensagem, no idioma de quem lê.</summary>
+public sealed record AssistantExplainRequest(Guid ChannelId, long MessageId, string Language);
+
+public sealed record AssistantExplanation(string Text);
+
+/// <summary>Sugerir respostas curtas para a conversa, no idioma de quem vai responder.</summary>
+public sealed record AssistantSuggestRequest(Guid ChannelId, string Language);
+
+public sealed record AssistantSuggestions(IReadOnlyList<string> Replies);

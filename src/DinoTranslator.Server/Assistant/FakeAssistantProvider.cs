@@ -21,8 +21,49 @@ public sealed class FakeAssistantProvider : IAssistantProvider
     private static string Answer(AssistantAsk ask) => ask.Feature switch
     {
         AssistantFeatures.Summary => Summary(ask.Prompt),
+        AssistantFeatures.Translation => JsonSerializer.Serialize(new
+        {
+            translation = $"[Assistente {Tag(Between(ask.Prompt, "idioma_destino"))}] {Between(ask.Prompt, "mensagem")}",
+        }),
+        AssistantFeatures.Correction => Correction(Between(ask.Prompt, "rascunho")),
+        AssistantFeatures.Explanation => JsonSerializer.Serialize(new { text = $"Explicação de teste: \"{Between(ask.Prompt, "mensagem")}\" é uma frase direta." }),
+        AssistantFeatures.Suggestions => JsonSerializer.Serialize(new { replies = new[] { "Combinado!", "Pode me contar mais?", "Hoje não dá, desculpa." } }),
         _ => "[Assistente] " + ask.Prompt,
     };
+
+    /// <summary>O texto dentro de &lt;marca&gt;...&lt;/marca&gt; no pedido.</summary>
+    private static string Between(string prompt, string tag)
+    {
+        var open = $"<{tag}>";
+        var start = prompt.IndexOf(open, StringComparison.Ordinal);
+        var end = prompt.IndexOf($"</{tag}>", StringComparison.Ordinal);
+        return start < 0 || end < start ? string.Empty : prompt[(start + open.Length)..end].Trim();
+    }
+
+    private static string Tag(string languageName) => languageName switch
+    {
+        "português do Brasil" => "pt-BR",
+        "inglês" => "en-US",
+        "ucraniano" => "uk-UA",
+        "russo" => "ru-RU",
+        "espanhol" => "es-ES",
+        _ => languageName,
+    };
+
+    /// <summary>Revisão previsível: primeira letra maiúscula e ponto no fim.</summary>
+    private static string Correction(string draft)
+    {
+        var text = draft.Length == 0 ? draft : char.ToUpperInvariant(draft[0]) + draft[1..];
+        if (text.Length > 0 && !".!?".Contains(text[^1]))
+        {
+            text += ".";
+        }
+        return JsonSerializer.Serialize(new
+        {
+            text,
+            notes = text == draft ? Array.Empty<string>() : ["Começo com letra maiúscula e ponto no fim."],
+        });
+    }
 
     /// <summary>Um resumo no formato pedido: conta as falas e põe quem falou primeiro na tarefa.</summary>
     private static string Summary(string prompt)

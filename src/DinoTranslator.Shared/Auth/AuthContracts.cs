@@ -18,7 +18,7 @@ public sealed record RegisterRequest(string UserName, string Password, string Di
 
 /// <summary>
 /// Grátis: entra e cuida do perfil. Plus: grupos, chat, chamadas em grupo e os adicionais. Pro:
-/// tudo do Plus e a camada de IA (com créditos). Ver a matriz de planos.
+/// tudo do Plus e a assistente (com créditos). Ver a matriz de planos.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<AccountPlan>))]
 public enum AccountPlan

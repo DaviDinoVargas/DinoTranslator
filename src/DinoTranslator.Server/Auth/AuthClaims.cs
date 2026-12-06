@@ -18,7 +18,7 @@ public static class AuthClaims
     /// <summary>Versão paga: Plus ou Pro.</summary>
     public const string PlusPolicy = "plus";
 
-    /// <summary>Camada de IA: só o Pro.</summary>
+    /// <summary>Assistente (tradução com contexto, resumo, correção e sugestões): só o Pro.</summary>
     public const string ProPolicy = "pro";
 
     public static Guid? GetUserId(this ClaimsPrincipal principal) =>

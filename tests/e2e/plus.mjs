@@ -479,6 +479,54 @@ try {
   if (process.env.E2E_SHOTS) {
     await b.screenshot(`${process.env.E2E_SHOTS}-plus-conversa-chamada-anna.png`);
   }
+  // Assistente do Pro (o servidor usa o provedor falso): o Dino liga a assistente, resume a ata da chamada e usa a
+  // Assistente na conversa direta com a Anna; desligada na conversa, a tradução volta a ser a local.
+  await a.evaluate(`Blazor.navigateTo('/configuracoes/assistente'); true`);
+  await waitFor(a, click("Li e quero ligar a assistente"), "ligar a assistente (A)", 15000);
+  result.assistente_ligada_a = await waitFor(a, text(".assistant-settings .chat__notice"), "Assistente ligada (A)", 10000);
+  result.assistente_creditos_a = await waitFor(a, text(".assistant-settings__left"), "créditos da assistente (A)", 5000);
+  result.assistente_provedor_a = await waitFor(a, text(".assistant-settings__meta strong"), "provedor no aceite (A)", 5000);
+  if (process.env.E2E_SHOTS) {
+    await a.screenshot(`${process.env.E2E_SHOTS}-plus-assistente-dino.png`);
+  }
+  await a.evaluate(`Blazor.navigateTo('/atas'); true`);
+  await waitFor(a, `(() => { const r = document.querySelector('.minutes .setting-row'); if (!r) return false; r.click(); return true; })()`, "abrir a ata (A)", 10000);
+  await waitFor(a, click("Resumir com a assistente"), "resumir a ata (A)", 10000);
+  result.resumo_a = await waitFor(a, text(".minutes__summary-text"), "resumo da ata (A)", 30000);
+  result.resumo_tarefa_a = await waitFor(a, text(".minutes__tasks li"), "tarefa do resumo (A)", 5000);
+  if (process.env.E2E_SHOTS) {
+    await a.screenshot(`${process.env.E2E_SHOTS}-plus-resumo-dino.png`);
+  }
+  const openDirect = (app, name, who) => waitFor(app, `(() => { if (document.querySelector('.chat__title')?.textContent.trim() === ${JSON.stringify(name)}) return true; const p = [...document.querySelectorAll('.person--button')].find(p => p.textContent.includes(${JSON.stringify(name)})); if (!p) { [...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || '').startsWith('Amigos e conversas'))?.click(); return false; } p.click(); return false; })()`, `conversa direta (${who})`, 20000);
+  for (const [app, name, who] of [[a, "Anna", "A"], [b, "Dino", "B"]]) {
+    await app.evaluate(`Blazor.navigateTo('/plus'); true`);
+    await openDirect(app, name, who);
+  }
+  await waitFor(b, type("Escrever mensagem", "Пойдём в кино завтра?"), "escrever para a assistente (B)");
+  await waitFor(b, submit("Escrever mensagem"), "enviar para a assistente (B)");
+  result.assistente_traducao_a = await waitFor(a, `(() => { const m = [...document.querySelectorAll('.chat-message')].find(m => m.textContent.includes('Пойдём')); const t = m?.querySelector('.chat-message__text')?.textContent.trim(); return t?.startsWith('[Assistente pt-BR]') && m.querySelector('.chat-message__assistant') ? t : null; })()`, "tradução pela assistente (A)", 20000);
+  await waitFor(a, onMessage("Пойдём", 'button[aria-label="Explicar a mensagem com a assistente"]'), "explicar (A)");
+  result.assistente_explicacao_a = await waitFor(a, text(".chat-message__explanation"), "explicação (A)", 20000);
+  await waitFor(a, click("Sugerir respostas com a assistente"), "sugerir respostas (A)", 10000);
+  result.assistente_sugestoes_a = await waitFor(a, `(() => { const c = [...document.querySelectorAll('.chat__assistant-chip')].map(c => c.textContent.trim()); return c.length === 3 ? c : null; })()`, "sugestões (A)", 20000);
+  await waitFor(a, click("Combinado!", ".chat__assistant-panel"), "usar sugestão (A)");
+  result.assistente_sugestao_no_rascunho_a = await waitFor(a, `document.querySelector('[aria-label="Escrever mensagem"]')?.value === 'Combinado!' && 'Combinado!'`, "sugestão no rascunho (A)", 5000);
+  await waitFor(a, type("Escrever mensagem", "eu chego às oito"), "rascunho para revisar (A)");
+  await waitFor(a, click("Revisar a mensagem com a assistente"), "revisar (A)", 10000);
+  result.assistente_revisao_a = await waitFor(a, text(".chat__assistant-text"), "revisão (A)", 20000);
+  if (process.env.E2E_SHOTS) {
+    await a.screenshot(`${process.env.E2E_SHOTS}-plus-assistente-chat-dino.png`);
+  }
+  await waitFor(a, click("Usar", ".chat__assistant-panel"), "usar a revisão (A)");
+  await waitFor(a, `document.querySelector('[aria-label="Escrever mensagem"]')?.value === 'Eu chego às oito.'`, "revisão no rascunho (A)", 5000);
+  await waitFor(a, submit("Escrever mensagem"), "enviar revisada (A)");
+  result.assistente_revisada_em_b = await waitFor(b, `(() => { const m = ${messages}.find(m => m.original?.includes('Eu chego às oito.')); return m?.texto?.startsWith('[ru-RU]') ? m.texto : null; })()`, "mensagem revisada (B)", 20000);
+  await waitFor(a, click("Ajustes desta conversa"), "ajustes da conversa direta (A)");
+  await waitFor(a, type("Assistente nesta conversa", "desligada"), "desligar a assistente na conversa (A)");
+  await waitFor(a, `!document.querySelector('button[aria-label="Sugerir respostas com a assistente"]')`, "Assistente desligada na conversa (A)", 10000);
+  await waitFor(b, type("Escrever mensagem", "А потом поужинаем?"), "escrever sem assistente (B)");
+  await waitFor(b, submit("Escrever mensagem"), "enviar sem assistente (B)");
+  result.assistente_desligada_a = await waitFor(a, `(() => { const m = [...document.querySelectorAll('.chat-message')].find(m => m.textContent.includes('поужинаем')); const t = m?.querySelector('.chat-message__text')?.textContent.trim(); return t?.startsWith('[pt-BR]') && !m.querySelector('.chat-message__assistant') ? t : null; })()`, "tradução local com a assistente desligada (A)", 20000);
   if (result.mesmo_codigo !== digitsA) {
     throw new Error("códigos de segurança diferentes");
   }

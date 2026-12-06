@@ -62,7 +62,7 @@ public sealed class AssistantTests : IDisposable
 
     private Task<Outcome<string>> RunAsync(Guid userId, AssistantJob job, Guid? channel = null) => RunAsync(_factory, userId, job, channel);
 
-    private static AssistantJob Correction(string text = "eu vai amanhã") => new(AssistantFeatures.Correction, "Corrija.", text);
+    private static AssistantJob Correction(string text = "eu vai amanhã") => new(AssistantFeatures.Correction, "Corrija.", $"<rascunho>{text}</rascunho>");
 
     [Fact]
     public async Task Estado_mostra_aceite_creditos_e_limites()
@@ -122,7 +122,7 @@ public sealed class AssistantTests : IDisposable
         var result = await RunAsync(id, Correction());
 
         Assert.Null(result.Error);
-        Assert.Equal("[Assistente] eu vai amanhã", result.Value);
+        Assert.Contains("Eu vai amanh", result.Value);
         await using var scope = _factory.Services.CreateAsyncScope();
         var row = await scope.ServiceProvider.GetRequiredService<AppDbContext>().AssistantUsage.SingleAsync(u => u.UserId == id);
         Assert.Equal(AssistantFeatures.Correction, row.Feature);
@@ -200,10 +200,11 @@ public sealed class AssistantTests : IDisposable
         var (id, http) = await PersonAsync("dino");
         await AcceptAsync(http);
         var channel = Guid.NewGuid();
-        AssistantJob Job() => new(AssistantFeatures.Translation, "Traduza.", "bom dia", CacheParts: ["bom dia", "pt-BR", "en-US"]);
+        AssistantJob Job() => new(AssistantFeatures.Translation, "Traduza.", "<mensagem>bom dia</mensagem>", CacheParts: ["bom dia", "pt-BR", "en-US"]);
 
-        Assert.Equal("[Assistente] bom dia", (await RunAsync(id, Job(), channel)).Value);
-        Assert.Equal("[Assistente] bom dia", (await RunAsync(id, Job(), channel)).Value);
+        var first = (await RunAsync(id, Job(), channel)).Value;
+        Assert.Contains("bom dia", first);
+        Assert.Equal(first, (await RunAsync(id, Job(), channel)).Value);
         await RunAsync(id, Job(), Guid.NewGuid());
 
         await using var scope = _factory.Services.CreateAsyncScope();
