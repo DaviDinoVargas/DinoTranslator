@@ -22,6 +22,8 @@ public sealed class UserCommands(UserAdministration admin, TextWriter output, IS
           users plan <prefixo>* plus|pro|gratis    (todas as contas que começam com o prefixo, 3+ letras)
           users disable <usuario>                  (suspende e encerra as sessões)
           users enable <usuario>
+          users creditos <usuario> <N>             (pacote extra de N créditos da assistente para este mês)
+          users assistente <usuario>                       (consumo da assistente deste mês)
         """;
 
     public async Task<int> RunAsync(string[] args, CancellationToken cancellationToken = default)
@@ -43,6 +45,8 @@ public sealed class UserCommands(UserAdministration admin, TextWriter output, IS
                 ["plan", var userName, "gratis"] => await PlanAsync(userName, AccountPlan.Free, null, cancellationToken),
                 ["disable", var userName] => await DisableAsync(userName, cancellationToken),
                 ["enable", var userName] => await EnableAsync(userName, cancellationToken),
+                ["creditos", var userName, var credits] when int.TryParse(credits, out var n) => await CreditsAsync(userName, n, cancellationToken),
+                ["assistente", var userName] => await AssistantUsageAsync(userName, cancellationToken),
                 _ => PrintUsage(),
             };
         }
@@ -175,6 +179,28 @@ public sealed class UserCommands(UserAdministration admin, TextWriter output, IS
     {
         await admin.EnableAsync(userName, cancellationToken);
         await output.WriteLineAsync("Conta reativada.");
+        return 0;
+    }
+
+    private async Task<int> CreditsAsync(string userName, int credits, CancellationToken cancellationToken)
+    {
+        var extra = await admin.GrantAssistantCreditsAsync(userName, credits, cancellationToken);
+        await output.WriteLineAsync($"{credits} crédito(s) da assistente a mais para este mês ({extra} extra no total).");
+        return 0;
+    }
+
+    private async Task<int> AssistantUsageAsync(string userName, CancellationToken cancellationToken)
+    {
+        var rows = await admin.AssistantUsageAsync(userName, cancellationToken);
+        if (rows.Count == 0)
+        {
+            await output.WriteLineAsync("Nenhum uso da assistente neste mês.");
+        }
+        foreach (var (feature, uses, failures, cost, average) in rows)
+        {
+            await output.WriteLineAsync(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"{feature} · {uses} uso(s) · {failures} falha(s) · US$ {cost / 1_000_000m:0.0000} · {average} ms em média"));
+        }
         return 0;
     }
 

@@ -62,6 +62,36 @@ dotnet run -- users enable <usuario>
 - Suspensão e troca de senha derrubam as sessões abertas em até 20 s em todas as instâncias (cache do carimbo da sessão).
 - Trocar a senha encerra todas as sessões abertas da conta.
 
+## Assistente do Pro (provedor externo)
+
+| Chave | Padrão | Descrição |
+|-------|--------|-----------|
+| `Assistant:Provider` | — | `externo` liga a assistente; vazio a deixa desligada (o app traduz no computador). `falso` só para testes |
+| `Assistant:Endpoint` | — | Endereço do provedor externo (POST em JSON) |
+| `Assistant:ApiKey` | — | Chave do provedor (variável de ambiente `Assistant__ApiKey` ou segredo) |
+| `Assistant:KeyHeader` | `x-api-key` | Cabeçalho onde vai a chave |
+| `Assistant:Headers` | — | Cabeçalhos fixos que o provedor pede, `nome=valor;nome=valor` |
+| `Assistant:ProviderName` | — | Nome do provedor, mostrado no aceite (quem recebe o texto; obrigatório com `externo`) |
+| `Assistant:Model` | — | Modelo padrão dos recursos (obrigatório com `externo`) |
+| `Assistant:Models:<recurso>` | `Assistant:Model` | Modelo de cada recurso (`resumo`, `traducao`, `correcao`, `explicacao`, `sugestoes`): decisão de custo × qualidade |
+| `Assistant:Effort:<recurso>` | `low` (resumo: `medium`) | Profundidade do raciocínio (`low`, `medium`, `high`) |
+| `Assistant:MonthlyLimits:<recurso>` | resumo 60, tradução 3000, os outros 600 | Usos por mês |
+| `Assistant:MonthlyCredits` | `5000` | Créditos do Pro por mês |
+| `Assistant:MicrosPerCredit` | `1000` | 1 crédito = US$ 0,001 de custo no provedor |
+| `Assistant:Prices:<modelo>` | — | `entrada;saída;leitura do cache;escrita no cache` em US$ por milhão de tokens |
+| `Assistant:DefaultPrice` | `4;20;0.20;5` | Preço de modelo sem preço próprio (conta o mais caro que se conhece) |
+| `Assistant:TimeoutSeconds` | `25` | Prazo do provedor; depois disso o app segue com a tradução local |
+| `Assistant:CacheHours` | `24` | Validade do cache das respostas (no máximo 24 h) |
+
+```bash
+dotnet run -- users plan <usuario> pro --dias 30
+dotnet run -- users creditos <usuario> 2000    # pacote extra para este mês
+dotnet run -- users assistente <usuario>               # consumo da assistente deste mês (usos, falhas, custo, tempo médio)
+```
+
+Métricas no medidor `DinoTranslator.Assistant` (OpenTelemetry ou `dotnet-counters monitor --counters DinoTranslator.Assistant`):
+`dino.assistente.latencia` (ms, por recurso, modelo e resultado), `dino.assistente.tokens`, `dino.assistente.custo` e `dino.assistente.cache`.
+
 ## Endpoints
 
 | Método | Rota                | Autenticação | Limite por IP |
@@ -98,6 +128,8 @@ Tudo abaixo exige token de conta com Plus válido; conta grátis recebe 403.
 | DELETE | `/api/amigos/{conta}` | desfazer, recusar ou cancelar |
 | POST / DELETE | `/api/bloqueios/{conta}` | bloqueado não pede amizade nem manda mensagem direta |
 | GET / POST | `/api/conversas` / `/api/conversas/{conta}` | conversa direta só entre amigos ou quem está num mesmo grupo |
+| GET | `/api/assistente/estado` | a própria conta: aceite, créditos e uso do mês de cada recurso da assistente |
+| PUT | `/api/assistente/consentimento` `{accepted, version}` | a própria conta; aceitar exige a versão atual do texto |
 | WS | `/hubs/app` | eventos: mensagens, digitando, presença, mudanças de grupo e de amigos |
 
 - A mensagem é guardada como foi escrita, com o idioma de quem escreveu; cada app traduz para o idioma de quem lê, com o próprio motor. O servidor não traduz nem envia texto a serviços de fora.

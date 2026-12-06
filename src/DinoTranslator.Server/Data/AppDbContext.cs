@@ -35,6 +35,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<Attachment> Attachments => Set<Attachment>();
 
+    public DbSet<AssistantUsage> AssistantUsage => Set<AssistantUsage>();
+
+    public DbSet<AssistantCreditGrant> AssistantCreditGrants => Set<AssistantCreditGrant>();
+
+    public DbSet<AssistantConsentRecord> AssistantConsents => Set<AssistantConsentRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(user =>
@@ -149,6 +155,29 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             invite.Property(i => i.Code).HasMaxLength(16);
             invite.HasIndex(i => i.GroupId);
             invite.HasOne<Group>().WithMany().HasForeignKey(i => i.GroupId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AssistantUsage>(usage =>
+        {
+            usage.Property(u => u.Id).ValueGeneratedOnAdd();
+            usage.Property(u => u.Feature).HasMaxLength(24);
+            usage.Property(u => u.Model).HasMaxLength(64);
+            usage.HasIndex(u => new { u.UserId, u.CreatedAtUtc });
+            usage.HasOne<User>().WithMany().HasForeignKey(u => u.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AssistantCreditGrant>(grant =>
+        {
+            grant.Property(g => g.Id).ValueGeneratedOnAdd();
+            grant.HasIndex(g => new { g.UserId, g.PeriodStartUtc });
+            grant.HasOne<User>().WithMany().HasForeignKey(g => g.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AssistantConsentRecord>(consent =>
+        {
+            consent.Property(c => c.Id).ValueGeneratedOnAdd();
+            consent.HasIndex(c => new { c.UserId, c.Id });
+            consent.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Friendship>(friendship =>

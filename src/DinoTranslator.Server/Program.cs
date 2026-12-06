@@ -1,3 +1,4 @@
+using DinoTranslator.Server.Assistant;
 using DinoTranslator.Server.Auth;
 using DinoTranslator.Server.Calls;
 using DinoTranslator.Server.Cli;
@@ -30,6 +31,7 @@ builder.Services.AddSocial(builder.Configuration);
 builder.Services.AddFiles(builder.Configuration);
 builder.Services.AddVoice(builder.Configuration);
 builder.Services.AddIceServers();
+builder.Services.AddAssistant(builder.Configuration);
 
 var app = builder.Build();
 
@@ -66,6 +68,7 @@ app.MapSocial();
 app.MapFiles();
 app.MapVoice();
 app.MapIceServers();
+app.MapAssistant();
 
 await app.RunAsync();
 return 0;

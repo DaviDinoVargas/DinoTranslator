@@ -1,0 +1,53 @@
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using DinoTranslator.Server.Auth;
+using DinoTranslator.Server.Social;
+using DinoTranslator.Shared.Assistant;
+using Microsoft.AspNetCore.RateLimiting;
+
+namespace DinoTranslator.Server.Assistant;
+
+public static class AssistantSetup
+{
+    public const string AssistantRateLimit = "assistente";
+
+    public static IServiceCollection AddAssistant(this IServiceCollection services, IConfiguration configuration)
+    {
+        var options = configuration.GetSection("Assistant").Get<AssistantOptions>() ?? new AssistantOptions();
+        services.AddSingleton(options);
+        services.AddSingleton<AssistantMetrics>();
+        services.AddScoped<AssistantGateway>();
+        services.AddSingleton<IAssistantProvider>(provider => options.Provider switch
+        {
+            AssistantOptions.Remote => new HttpAssistantProvider(options),
+            AssistantOptions.Fake => Warn(provider, new FakeAssistantProvider()),
+            _ => new NoAssistantProvider(),
+        });
+
+        // Por conta: 30 pedidos da assistente por minuto (o limite do mês e os créditos vêm depois, no portão).
+        services.Configure<RateLimiterOptions>(limiter => limiter.AddPolicy(AssistantRateLimit, context => RateLimitPartition.GetSlidingWindowLimiter(
+            "assistente:" + (context.User.GetUserId()?.ToString() ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonimo"),
+            _ => new SlidingWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 6, QueueLimit = 0 })));
+        return services;
+    }
+
+    private static FakeAssistantProvider Warn(IServiceProvider provider, FakeAssistantProvider fake)
+    {
+        provider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(AssistantSetup))
+            .LogWarning("Assistente com o provedor FALSO (Assistant:Provider=falso): respostas de teste, não use em produção.");
+        return fake;
+    }
+
+    public static IEndpointRouteBuilder MapAssistant(this IEndpointRouteBuilder app)
+    {
+        static Guid Me(ClaimsPrincipal user) => user.GetUserId() ?? throw new InvalidOperationException("Sem usuário.");
+
+        // O estado e o aceite ficam com o Plus, para a tela mostrar o que o Pro traz; os recursos são só do Pro.
+        var plus = app.MapGroup(string.Empty).RequireAuthorization(AuthClaims.PlusPolicy);
+        plus.MapGet(AssistantRoutes.Status, async (ClaimsPrincipal user, AssistantGateway assistant, CancellationToken ct) =>
+            Results.Ok(await assistant.StatusAsync(Me(user), ct)));
+        plus.MapPut(AssistantRoutes.Consent, async (AssistantConsentRequest request, ClaimsPrincipal user, AssistantGateway assistant, CancellationToken ct) =>
+            (await assistant.ConsentAsync(Me(user), request, ct)).ToResult()).RequireRateLimiting(SocialSetup.ActionRateLimit);
+        return app;
+    }
+}
