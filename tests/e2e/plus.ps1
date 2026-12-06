@@ -33,6 +33,8 @@ function Set-ServerEnvironment {
     $env:Auth__RegisterPermitsPerHour = "1000"
     # Anexos num volume compartilhado pelas instâncias (como no Docker).
     $env:Storage__Path = "$work\anexos"
+    # Assistente do Pro com respostas de teste (sem rede e sem custo).
+    $env:Assistant__Provider = "falso"
     if ($Redis) { $env:Redis__Configuration = $Redis } else { Remove-Item Env:Redis__Configuration -ErrorAction SilentlyContinue }
 }
 
@@ -54,15 +56,15 @@ try {
 
     $password = "senha-de-teste-bem-forte"
     $people = @(
-        @{ User = "dino"; Name = "Dino"; Language = "pt-BR"; Port = 9341; Server = $ports[0]; Folder = "dino" },
-        @{ User = "anna"; Name = "Anna"; Language = "ru-RU"; Port = 9342; Server = $ports[-1]; Folder = "anna" }
+        @{ User = "dino"; Name = "Dino"; Language = "pt-BR"; Port = 9341; Server = $ports[0]; Folder = "dino"; Plan = "pro" },
+        @{ User = "anna"; Name = "Anna"; Language = "ru-RU"; Port = 9342; Server = $ports[-1]; Folder = "anna"; Plan = "plus" }
     )
     $apps = $people + @(@{ User = "dino"; Name = "Dino"; Language = "pt-BR"; Port = 9343; Server = $ports[-1]; Folder = "dino-outro-computador" })
     foreach ($person in $people) {
         $body = @{ userName = $person.User; password = $password; displayName = $person.Name; language = $person.Language; gender = "Unspecified" } | ConvertTo-Json
         Invoke-RestMethod "http://127.0.0.1:$($ports[0])/api/auth/register" -Method Post -Body $body -ContentType "application/json" | Out-Null
-        & dotnet $server.FullName users plan $person.User plus | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "Falha ao ativar o Plus de $($person.User)." }
+        & dotnet $server.FullName users plan $person.User $person.Plan | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Falha ao ativar o plano de $($person.User)." }
     }
 
     foreach ($person in $apps) {
