@@ -153,7 +153,14 @@ public sealed class PlusApi(PlusHttp plus, AuthClient auth)
     public Task<ApiResult<AssistantStatus>> AssistantConsentAsync(bool accepted) =>
         SendAsync<AssistantStatus>(HttpMethod.Put, AssistantRoutes.Consent, new AssistantConsentRequest(accepted, accepted ? AssistantConsentText.Version : 0));
 
-    public Task<ApiResult<CallSummary>> SummarizeAsync(SummaryRequest request) => AssistantAsync<CallSummary>(AssistantRoutes.Summary, request);
+    public Task<ApiResult<LinguisticProfile>> ProfileAsync() => SendAsync<LinguisticProfile>(HttpMethod.Get, AssistantRoutes.Profile);
+
+    public Task<ApiResult<LinguisticProfile>> SaveProfileAsync(LinguisticProfile profile) =>
+        SendAsync<LinguisticProfile>(HttpMethod.Put, AssistantRoutes.Profile, profile);
+
+    public Task<ApiResult<object>> DeleteProfileAsync() => SendAsync<object>(HttpMethod.Delete, AssistantRoutes.Profile);
+
+    public Task<ApiResult<CallSummary>> SummarizeAsync(SummaryRequest request) =>AssistantAsync<CallSummary>(AssistantRoutes.Summary, request);
 
     public Task<ApiResult<AssistantTranslation>> AssistantTranslateAsync(AssistantTranslateRequest request) => AssistantAsync<AssistantTranslation>(AssistantRoutes.Translate, request);
 

@@ -56,4 +56,18 @@ public sealed class AssistantSettingsTests
         Assert.Equal(5, AssistantFeatures.All.Count);
         Assert.All(AssistantFeatures.All, f => Assert.NotEqual(f, AssistantFeatures.Name(f)));
     }
+
+    [Fact]
+    public void Perfil_do_formulario_separa_as_palavras_e_respeita_os_limites()
+    {
+        var profile = AssistantSettingsPage.Read("informal", "Recife", "direto", "oxe, arretado; visse", shared: true);
+
+        Assert.Equal(["oxe", "arretado", "visse"], profile.Vocabulary);
+        Assert.Null(ProfileLimits.Validate(profile));
+        Assert.Null(AssistantSettingsPage.Read("", null, null, null, false).Formality);
+        Assert.True(AssistantSettingsPage.Read("", " ", null, " , ", false).Normalized().IsEmpty);
+        Assert.NotNull(ProfileLimits.Validate(profile with { Formality = "rude" }));
+        Assert.NotNull(ProfileLimits.Validate(profile with { Region = new string('a', ProfileLimits.MaxRegionLength + 1) }));
+        Assert.NotNull(ProfileLimits.Validate(profile with { Vocabulary = [.. Enumerable.Range(0, ProfileLimits.MaxVocabulary + 1).Select(n => $"p{n}")] }));
+    }
 }

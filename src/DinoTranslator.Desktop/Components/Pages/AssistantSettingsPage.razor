@@ -76,6 +76,56 @@
         <p class="assistant-settings__meta">Se a assistente não responder ou os créditos acabarem, a tradução segue no computador, sem parar a conversa.</p>
       }
 
+      @if (_status.Pro && _status.Consented)
+      {
+        <p class="group-title">Seu perfil linguístico</p>
+        <p class="assistant-settings__meta">Como você gosta de ler e escrever. Entra nas suas traduções, revisões e sugestões; fica no servidor só enquanto a assistente estiver ligada.</p>
+        <div class="login__form assistant-settings__profile">
+          <label class="field">
+            <span class="field__label">Formalidade</span>
+            <select class="field__input" @bind="_formality">
+              <option value="">Seguir quem escreveu</option>
+              <option value="informal">Informal</option>
+              <option value="formal">Formal</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">Região</span>
+            <input class="field__input" @bind="_region" maxlength="@ProfileLimits.MaxRegionLength" placeholder="ex.: Rio de Janeiro" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field__label">Estilo</span>
+            <input class="field__input" @bind="_style" maxlength="@ProfileLimits.MaxStyleLength" placeholder="ex.: direto, com humor, sem emojis" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field__label">Palavras que você usa (separadas por vírgula)</span>
+            <input class="field__input" @bind="_vocabulary" placeholder="ex.: valeu, mermão, bora" autocomplete="off" />
+          </label>
+          <label class="check">
+            <input type="checkbox" @bind="_shared" />
+            <span>Ajudar quem lê as minhas mensagens a entender o meu jeito de escrever (região, estilo e palavras, sem a formalidade)</span>
+          </label>
+          <div class="assistant-settings__actions">
+            <button type="button" class="button button--primary" disabled="@_saving" @onclick="SaveProfileAsync"><Icon Name="ok" />Guardar o perfil</button>
+            @if (_profileSaved)
+            {
+              <button type="button" class="button button--quiet" disabled="@_saving" @onclick="DeleteProfileAsync"><Icon Name="lixeira" />Apagar o perfil</button>
+            }
+          </div>
+          @if (_profileNotice is not null)
+          {
+            <p class="chat__notice" role="status"><Icon Name="ok" />@_profileNotice</p>
+          }
+        </div>
+      }
+      else if (_profileSaved)
+      {
+        @* Sem o Pro, o perfil guardado ainda é da pessoa: dá para apagar. *@
+        <p class="group-title">Seu perfil linguístico</p>
+        <p class="assistant-settings__meta">Há um perfil guardado no servidor. Ele só volta a ser usado com o Pro e a assistente ligada.</p>
+        <button type="button" class="button button--quiet" disabled="@_saving" @onclick="DeleteProfileAsync"><Icon Name="lixeira" />Apagar o perfil</button>
+      }
+
       @if (_error is not null)
       {
         <p class="login__error" role="alert"><Icon Name="alerta" />@_error</p>
@@ -90,6 +140,13 @@
     private AssistantStatus? _status;
     private bool _saving;
     private string? _error;
+    private string _formality = string.Empty;
+    private string? _region;
+    private string? _style;
+    private string? _vocabulary;
+    private bool _shared;
+    private bool _profileSaved;
+    private string? _profileNotice;
 
     protected override async Task OnInitializedAsync()
     {
@@ -101,8 +158,65 @@
             if (_status is { } status)
             {
                 Assistant.Update(status);
+                if ((await Api.ProfileAsync()).Value is { } profile)
+                {
+                    Show(profile);
+                }
             }
         }
+    }
+
+    private void Show(LinguisticProfile profile)
+    {
+        _formality = profile.Formality ?? string.Empty;
+        _region = profile.Region;
+        _style = profile.Style;
+        _vocabulary = profile.Vocabulary is { Count: > 0 } words ? string.Join(", ", words) : null;
+        _shared = profile.Shared;
+        _profileSaved = !profile.IsEmpty;
+    }
+
+    /// <summary>O perfil como está no formulário (as palavras separadas por vírgula).</summary>
+    public static LinguisticProfile Read(string? formality, string? region, string? style, string? vocabulary, bool shared) => new(
+        string.IsNullOrEmpty(formality) ? null : formality,
+        region,
+        style,
+        (vocabulary ?? string.Empty).Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+        shared);
+
+    private async Task SaveProfileAsync()
+    {
+        var profile = Read(_formality, _region, _style, _vocabulary, _shared);
+        if (ProfileLimits.Validate(profile) is { } invalid)
+        {
+            _error = invalid;
+            return;
+        }
+        _saving = true;
+        _error = null;
+        _profileNotice = null;
+        var result = await Api.SaveProfileAsync(profile);
+        _saving = false;
+        if (result.Value is { } saved)
+        {
+            Show(saved);
+            _profileNotice = saved.IsEmpty ? "Perfil vazio: nada guardado." : "Perfil guardado.";
+        }
+        _error = result.Error;
+    }
+
+    private async Task DeleteProfileAsync()
+    {
+        _saving = true;
+        _error = null;
+        var result = await Api.DeleteProfileAsync();
+        _saving = false;
+        if (result.Error is null)
+        {
+            Show(LinguisticProfile.Empty);
+            _profileNotice = "Perfil apagado do servidor.";
+        }
+        _error = result.Error;
     }
 
     private async Task ConsentAsync(bool accepted)
