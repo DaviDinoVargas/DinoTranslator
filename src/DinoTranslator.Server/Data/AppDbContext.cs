@@ -41,6 +41,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<AssistantConsentRecord> AssistantConsents => Set<AssistantConsentRecord>();
 
+    public DbSet<AssistantProfile> AssistantProfiles => Set<AssistantProfile>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(user =>
@@ -178,6 +180,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             consent.Property(c => c.Id).ValueGeneratedOnAdd();
             consent.HasIndex(c => new { c.UserId, c.Id });
             consent.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AssistantProfile>(profile =>
+        {
+            profile.HasKey(p => p.UserId);
+            profile.Property(p => p.Json).HasMaxLength(8192);
+            profile.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Friendship>(friendship =>

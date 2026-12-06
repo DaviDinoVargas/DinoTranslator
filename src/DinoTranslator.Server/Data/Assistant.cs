@@ -72,3 +72,16 @@ public sealed class AssistantConsentRecord
 
     public DateTime AtUtc { get; set; }
 }
+
+/// <summary>
+/// Perfil linguístico da pessoa (Pro), em JSON. Só existe com a assistente aceita: é apagado quando ela
+/// apaga o perfil, desliga a assistente ou apaga a conta.
+/// </summary>
+public sealed class AssistantProfile
+{
+    public Guid UserId { get; set; }
+
+    public required string Json { get; set; }
+
+    public DateTime UpdatedAtUtc { get; set; }
+}

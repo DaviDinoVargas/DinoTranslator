@@ -21,6 +21,7 @@ public static class AssistantSetup
         services.AddScoped<AssistantGateway>();
         services.AddScoped<SummaryService>();
         services.AddScoped<ChatAssistantService>();
+        services.AddScoped<ProfileService>();
         services.AddSingleton<IAssistantProvider>(provider => options.Provider switch
         {
             AssistantOptions.Remote => new HttpAssistantProvider(options),
@@ -63,6 +64,17 @@ public static class AssistantSetup
         plus.MapPut(AssistantRoutes.Consent, async (AssistantConsentRequest request, ClaimsPrincipal user, AssistantGateway assistant, CancellationToken ct) =>
             (await assistant.ConsentAsync(Me(user), request, ct)).ToResult()).RequireRateLimiting(SocialSetup.ActionRateLimit);
 
+        // O perfil linguístico: ver e apagar valem para qualquer conta (os dados são da pessoa, mesmo
+        // depois de o Pro acabar); guardar é do Pro, com a assistente aceita.
+        var signedIn = app.MapGroup(string.Empty).RequireAuthorization();
+        signedIn.MapGet(AssistantRoutes.Profile, async (ClaimsPrincipal user, ProfileService profiles, CancellationToken ct) =>
+            Results.Ok(await profiles.GetAsync(Me(user), ct)));
+        signedIn.MapDelete(AssistantRoutes.Profile, async (ClaimsPrincipal user, ProfileService profiles, CancellationToken ct) =>
+        {
+            await profiles.DeleteAsync(Me(user), ct);
+            return Results.NoContent();
+        }).RequireRateLimiting(SocialSetup.ActionRateLimit);
+
         var pro = app.MapGroup(string.Empty).RequireAuthorization(AuthClaims.ProPolicy);
         // A ata inteira vai no corpo: o limite sobe só aqui (o resto da API aceita até 64 KB).
         pro.MapPost(AssistantRoutes.Summary, async (SummaryRequest request, ClaimsPrincipal user, SummaryService summaries, CancellationToken ct) =>
@@ -77,6 +89,8 @@ public static class AssistantSetup
             (await chat.ExplainAsync(Me(user), request, ct)).ToResult()).RequireRateLimiting(AssistantRateLimit);
         pro.MapPost(AssistantRoutes.Suggest, async (AssistantSuggestRequest request, ClaimsPrincipal user, ChatAssistantService chat, CancellationToken ct) =>
             (await chat.SuggestAsync(Me(user), request, ct)).ToResult()).RequireRateLimiting(AssistantRateLimit);
+        pro.MapPut(AssistantRoutes.Profile, async (LinguisticProfile request, ClaimsPrincipal user, ProfileService profiles, CancellationToken ct) =>
+            (await profiles.SaveAsync(Me(user), request, ct)).ToResult()).RequireRateLimiting(SocialSetup.ActionRateLimit);
         return app;
     }
 }

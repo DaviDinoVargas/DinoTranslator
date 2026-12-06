@@ -74,6 +74,11 @@ public sealed class AssistantGateway(
             AtUtc = time.GetUtcNow().UtcDateTime,
         });
         await db.SaveChangesAsync(cancellationToken);
+        if (!request.Accepted)
+        {
+            // Desligou a assistente: o perfil linguístico, que só existe com o aceite, vai junto.
+            await db.AssistantProfiles.Where(p => p.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        }
         return Outcome<AssistantStatus>.Ok(await StatusAsync(userId, cancellationToken));
     }
 
@@ -179,7 +184,8 @@ public sealed class AssistantGateway(
         metrics.Request(ask.Feature, ask.Model, outcome, elapsedMs, answer, cost);
     }
 
-    private async Task<DateTimeOffset?> ConsentedAtAsync(Guid userId, CancellationToken cancellationToken)
+    /// <summary>Quando a pessoa aceitou a versão atual do texto (null = não aceitou ou desligou).</summary>
+    public async Task<DateTimeOffset?> ConsentedAtAsync(Guid userId, CancellationToken cancellationToken)
     {
         var last = await db.AssistantConsents.AsNoTracking()
             .Where(c => c.UserId == userId)

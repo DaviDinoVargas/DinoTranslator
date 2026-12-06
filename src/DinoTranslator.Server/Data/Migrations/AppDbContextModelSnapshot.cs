@@ -76,6 +76,24 @@ namespace DinoTranslator.Server.Data.Migrations
                     b.ToTable("AssistantCreditGrants");
                 });
 
+            modelBuilder.Entity("DinoTranslator.Server.Data.AssistantProfile", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasMaxLength(8192)
+                        .HasColumnType("character varying(8192)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("AssistantProfiles");
+                });
+
             modelBuilder.Entity("DinoTranslator.Server.Data.AssistantUsage", b =>
                 {
                     b.Property<long>("Id")
@@ -606,6 +624,15 @@ namespace DinoTranslator.Server.Data.Migrations
                 });
 
             modelBuilder.Entity("DinoTranslator.Server.Data.AssistantCreditGrant", b =>
+                {
+                    b.HasOne("DinoTranslator.Server.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DinoTranslator.Server.Data.AssistantProfile", b =>
                 {
                     b.HasOne("DinoTranslator.Server.Data.User", null)
                         .WithMany()

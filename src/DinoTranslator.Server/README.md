@@ -135,6 +135,9 @@ Tudo abaixo exige token de conta com Plus válido; conta grátis recebe 403.
 | POST | `/api/assistente/correcao` `{channelId, text, language}` | Pro: revisa o rascunho antes de mandar (até 4.000 caracteres) |
 | POST | `/api/assistente/explicacao` `{channelId, messageId, language}` | Pro: explica expressões e referências culturais da mensagem |
 | POST | `/api/assistente/sugestoes` `{channelId, language}` | Pro: 3 respostas curtas para a última mensagem das outras pessoas |
+| GET | `/api/assistente/perfil` | a própria conta: o perfil linguístico guardado (vazio se não houver) |
+| PUT | `/api/assistente/perfil` `{formality, region, style, vocabulary, shared}` | Pro com a assistente aceita: guarda o perfil (vazio apaga) |
+| DELETE | `/api/assistente/perfil` | a própria conta: apaga o perfil (vale mesmo sem o Pro) |
 | WS | `/hubs/app` | eventos: mensagens, digitando, presença, mudanças de grupo e de amigos |
 
 - A mensagem é guardada como foi escrita, com o idioma de quem escreveu; cada app traduz para o idioma de quem lê, com o próprio motor. O servidor não traduz nem envia texto a serviços de fora.
