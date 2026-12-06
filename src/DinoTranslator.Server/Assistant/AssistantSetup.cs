@@ -11,6 +11,7 @@ namespace DinoTranslator.Server.Assistant;
 public static class AssistantSetup
 {
     public const string AssistantRateLimit = "assistente";
+    public const string TranslateRateLimit = "assistente-traducao";
 
     public static IServiceCollection AddAssistant(this IServiceCollection services, IConfiguration configuration)
     {
@@ -19,6 +20,7 @@ public static class AssistantSetup
         services.AddSingleton<AssistantMetrics>();
         services.AddScoped<AssistantGateway>();
         services.AddScoped<SummaryService>();
+        services.AddScoped<ChatAssistantService>();
         services.AddSingleton<IAssistantProvider>(provider => options.Provider switch
         {
             AssistantOptions.Remote => new HttpAssistantProvider(options),
@@ -26,12 +28,22 @@ public static class AssistantSetup
             _ => new NoAssistantProvider(),
         });
 
-        // Por conta: 30 pedidos da assistente por minuto (o limite do mês e os créditos vêm depois, no portão).
-        services.Configure<RateLimiterOptions>(limiter => limiter.AddPolicy(AssistantRateLimit, context => RateLimitPartition.GetSlidingWindowLimiter(
-            "assistente:" + (context.User.GetUserId()?.ToString() ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonimo"),
-            _ => new SlidingWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 6, QueueLimit = 0 })));
+        // Por conta: 30 pedidos da assistente por minuto, e 120 traduções (chegam várias mensagens de uma vez).
+        // O limite do mês e os créditos vêm depois, no portão.
+        services.Configure<RateLimiterOptions>(limiter =>
+        {
+            limiter.AddPolicy(AssistantRateLimit, context => RateLimitPartition.GetSlidingWindowLimiter(
+                "assistente:" + UserKey(context),
+                _ => new SlidingWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 6, QueueLimit = 0 }));
+            limiter.AddPolicy(TranslateRateLimit, context => RateLimitPartition.GetSlidingWindowLimiter(
+                "it:" + UserKey(context),
+                _ => new SlidingWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 6, QueueLimit = 0 }));
+        });
         return services;
     }
+
+    private static string UserKey(HttpContext context) =>
+        context.User.GetUserId()?.ToString() ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonimo";
 
     private static FakeAssistantProvider Warn(IServiceProvider provider, FakeAssistantProvider fake)
     {
@@ -51,11 +63,20 @@ public static class AssistantSetup
         plus.MapPut(AssistantRoutes.Consent, async (AssistantConsentRequest request, ClaimsPrincipal user, AssistantGateway assistant, CancellationToken ct) =>
             (await assistant.ConsentAsync(Me(user), request, ct)).ToResult()).RequireRateLimiting(SocialSetup.ActionRateLimit);
 
-        var pro = app.MapGroup(string.Empty).RequireAuthorization(AuthClaims.ProPolicy).RequireRateLimiting(AssistantRateLimit);
+        var pro = app.MapGroup(string.Empty).RequireAuthorization(AuthClaims.ProPolicy);
         // A ata inteira vai no corpo: o limite sobe só aqui (o resto da API aceita até 64 KB).
         pro.MapPost(AssistantRoutes.Summary, async (SummaryRequest request, ClaimsPrincipal user, SummaryService summaries, CancellationToken ct) =>
             (await summaries.SummarizeAsync(Me(user), request, ct)).ToResult())
+            .RequireRateLimiting(AssistantRateLimit)
             .WithMetadata(new RequestSizeLimitAttribute(SummaryLimits.MaxRequestBytes));
+        pro.MapPost(AssistantRoutes.Translate, async (AssistantTranslateRequest request, ClaimsPrincipal user, ChatAssistantService chat, CancellationToken ct) =>
+            (await chat.TranslateAsync(Me(user), request, ct)).ToResult()).RequireRateLimiting(TranslateRateLimit);
+        pro.MapPost(AssistantRoutes.Correct, async (AssistantCorrectRequest request, ClaimsPrincipal user, ChatAssistantService chat, CancellationToken ct) =>
+            (await chat.CorrectAsync(Me(user), request, ct)).ToResult()).RequireRateLimiting(AssistantRateLimit);
+        pro.MapPost(AssistantRoutes.Explain, async (AssistantExplainRequest request, ClaimsPrincipal user, ChatAssistantService chat, CancellationToken ct) =>
+            (await chat.ExplainAsync(Me(user), request, ct)).ToResult()).RequireRateLimiting(AssistantRateLimit);
+        pro.MapPost(AssistantRoutes.Suggest, async (AssistantSuggestRequest request, ClaimsPrincipal user, ChatAssistantService chat, CancellationToken ct) =>
+            (await chat.SuggestAsync(Me(user), request, ct)).ToResult()).RequireRateLimiting(AssistantRateLimit);
         return app;
     }
 }

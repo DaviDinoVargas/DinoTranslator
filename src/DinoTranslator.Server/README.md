@@ -131,6 +131,10 @@ Tudo abaixo exige token de conta com Plus válido; conta grátis recebe 403.
 | GET | `/api/assistente/estado` | a própria conta: aceite, créditos e uso do mês de cada recurso da assistente |
 | PUT | `/api/assistente/consentimento` `{accepted, version}` | a própria conta; aceitar exige a versão atual do texto |
 | POST | `/api/assistente/resumo` `{language, lines}` | só Pro com a assistente aceita: resumo, assuntos, tarefas e decisões da ata (até 1 MB) |
+| POST | `/api/assistente/traducao` `{channelId, messageId, target}` | Pro, na própria conversa: tradução natural com as mensagens anteriores e o glossário (120/min) |
+| POST | `/api/assistente/correcao` `{channelId, text, language}` | Pro: revisa o rascunho antes de mandar (até 4.000 caracteres) |
+| POST | `/api/assistente/explicacao` `{channelId, messageId, language}` | Pro: explica expressões e referências culturais da mensagem |
+| POST | `/api/assistente/sugestoes` `{channelId, language}` | Pro: 3 respostas curtas para a última mensagem das outras pessoas |
 | WS | `/hubs/app` | eventos: mensagens, digitando, presença, mudanças de grupo e de amigos |
 
 - A mensagem é guardada como foi escrita, com o idioma de quem escreveu; cada app traduz para o idioma de quem lê, com o próprio motor. O servidor não traduz nem envia texto a serviços de fora.
