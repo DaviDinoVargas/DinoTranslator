@@ -155,6 +155,14 @@ public sealed class PlusApi(PlusHttp plus, AuthClient auth)
 
     public Task<ApiResult<CallSummary>> SummarizeAsync(SummaryRequest request) => AssistantAsync<CallSummary>(AssistantRoutes.Summary, request);
 
+    public Task<ApiResult<AssistantTranslation>> AssistantTranslateAsync(AssistantTranslateRequest request) => AssistantAsync<AssistantTranslation>(AssistantRoutes.Translate, request);
+
+    public Task<ApiResult<AssistantCorrection>> AssistantCorrectAsync(AssistantCorrectRequest request) => AssistantAsync<AssistantCorrection>(AssistantRoutes.Correct, request);
+
+    public Task<ApiResult<AssistantExplanation>> AssistantExplainAsync(AssistantExplainRequest request) => AssistantAsync<AssistantExplanation>(AssistantRoutes.Explain, request);
+
+    public Task<ApiResult<AssistantSuggestions>> AssistantSuggestAsync(AssistantSuggestRequest request) => AssistantAsync<AssistantSuggestions>(AssistantRoutes.Suggest, request);
+
     public Task<ApiResult<List<Guid>>> VoiceMembersAsync(Guid channelId) => SendAsync<List<Guid>>(HttpMethod.Get, SocialRoutes.ChannelVoice(channelId));
 
     private static readonly TimeSpan ApiTimeout = TimeSpan.FromSeconds(20);

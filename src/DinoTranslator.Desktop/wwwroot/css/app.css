@@ -4630,3 +4630,81 @@ kbd {
   color: var(--texto-2);
   font-size: 12.5px;
 }
+
+/* Assistente no chat (Pro): selo da tradução, explicação, revisão e sugestões. */
+.chat-message__assistant {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 5px;
+  border-radius: var(--pilula);
+  background: rgba(var(--azul-rgb), 0.18);
+  color: var(--azul-claro);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.chat-message__explanation {
+  margin: 4px 0 0;
+  padding: 6px 10px;
+  border-radius: var(--raio);
+  background: var(--preenchimento);
+  color: var(--texto-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.chat__assistant-panel {
+  display: grid;
+  gap: 6px;
+  margin: 0 12px 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--vidro-borda);
+  border-radius: var(--raio-g);
+  background: var(--vidro);
+}
+
+.chat__assistant-panel--chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.chat__assistant-title {
+  margin: 0;
+  color: var(--texto-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chat__assistant-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat__assistant-note {
+  margin: 0;
+  color: var(--texto-2);
+  font-size: 12.5px;
+}
+
+.chat__assistant-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.chat__assistant-chip {
+  padding: 4px 12px;
+  border: 1px solid var(--vidro-borda);
+  border-radius: var(--pilula);
+  background: var(--preenchimento);
+  color: var(--texto);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chat__assistant-chip:hover {
+  background: var(--vidro-2);
+}

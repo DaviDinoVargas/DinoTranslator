@@ -12,6 +12,7 @@
 @inject PreferencesStore Preferences
 @inject MessageAlerts Alerts
 @inject PlusApi Api
+@inject AssistantClient Assistant
 
 @* Um canal de texto ou uma conversa direta. Cada mensagem aparece no idioma de quem lê
    (traduzida neste computador), com o original embaixo; reações, respostas citando, menções em
@@ -158,7 +159,7 @@
     @foreach (var message in Messages.Items)
     {
       var mine = message.Author.Id == State.Me?.Id;
-      var translated = TranslationFor(message);
+      var (translated, byAssistant) = Translation(message);
       var pending = Pending(message);
       <li class="chat-message @(mine ? "chat-message--mine" : "") @(State.MentionsMe(message) ? "chat-message--mention" : "") @(message.Pinned ? "chat-message--pinned" : "") @(_selected.Contains(message.Id) ? "chat-message--selected" : "")" data-id="@message.Id">
         @if (_selecting)
@@ -204,11 +205,21 @@
             }
             @if (translated is not null && !Conversation.HideOriginal)
             {
-              <p class="chat-message__original">@LanguageTag(message.Language) @message.Content</p>
+              <p class="chat-message__original">
+                @if (byAssistant)
+                {
+                  <span class="chat-message__assistant" title="Traduzida pela assistente, com o contexto da conversa">Assistente</span>
+                }
+                @LanguageTag(message.Language) @message.Content
+              </p>
             }
             else if (pending)
             {
               <p class="chat-message__original">traduzindo…</p>
+            }
+            @if (_explanations.TryGetValue(message.Id, out var explanation))
+            {
+              <p class="chat-message__explanation" role="note"><Icon Name="assistente" Class="icon--inline" />@explanation</p>
             }
           }
           @if (!message.Deleted && message.Attachments is { Count: > 0 } files)
@@ -269,6 +280,11 @@
           <div class="chat-message__actions">
             <button type="button" class="icon-button" title="Reagir" aria-label="Reagir à mensagem" @onclick="() => _reacting = _reacting == message.Id ? null : message.Id"><Icon Name="reagir" /></button>
             <button type="button" class="icon-button" title="Responder" aria-label="Responder à mensagem" @onclick="() => _replyTo = message"><Icon Name="responder" /></button>
+            @if (AssistantOn && !mine && message.Content.Length > 0 && !_explanations.ContainsKey(message.Id))
+            {
+              <button type="button" class="icon-button" title="Explicar (assistente)" aria-label="Explicar a mensagem com a assistente" disabled="@(_assistantBusy)"
+                      @onclick="() => ExplainAsync(message)"><Icon Name="assistente" /></button>
+            }
             @if (State.CanPin(Channel.Id))
             {
               <button type="button" class="icon-button" title="@(message.Pinned ? "Soltar" : "Fixar")" aria-label="@(message.Pinned ? "Soltar a mensagem" : "Fixar a mensagem")"
@@ -374,6 +390,32 @@
       }
     </ul>
   }
+  @if (!_selecting && _correction is { } correction)
+  {
+    <div class="chat__assistant-panel" role="dialog" aria-label="Revisão da assistente">
+      <p class="chat__assistant-title"><Icon Name="assistente" Class="icon--inline" />Revisão da assistente</p>
+      <p class="chat__assistant-text">@correction.Text</p>
+      @foreach (var note in correction.Notes)
+      {
+        <p class="chat__assistant-note">@note</p>
+      }
+      <div class="chat__assistant-actions">
+        <button type="button" class="button button--primary button--small" @onclick="UseCorrection"><Icon Name="ok" />Usar</button>
+        <button type="button" class="button button--quiet button--small" @onclick="() => _correction = null">Manter o meu</button>
+      </div>
+    </div>
+  }
+  else if (!_selecting && _suggestions is { Count: > 0 } suggestions)
+  {
+    <div class="chat__assistant-panel chat__assistant-panel--chips" role="group" aria-label="Sugestões de resposta">
+      <span class="chat__assistant-title"><Icon Name="assistente" Class="icon--inline" />Sugestões</span>
+      @foreach (var reply in suggestions)
+      {
+        <button type="button" class="chat__assistant-chip" @onclick="() => UseSuggestion(reply)">@reply</button>
+      }
+      <button type="button" class="icon-button" aria-label="Fechar as sugestões" title="Fechar" @onclick="() => _suggestions = null"><Icon Name="fechar" /></button>
+    </div>
+  }
   @if (!_selecting)
   {
   <form class="composer chat__composer" @onsubmit="SendAsync">
@@ -397,6 +439,19 @@
       <Icon Name="gravar" />
     </button>
     }
+    @if (AssistantOn)
+    {
+      @if (string.IsNullOrWhiteSpace(_draft))
+      {
+        <button type="button" class="composer__mic" @onclick="SuggestAsync" disabled="@(_assistantBusy || !CanSuggest)"
+                aria-label="Sugerir respostas com a assistente" title="Sugerir respostas (assistente)"><Icon Name="assistente" /></button>
+      }
+      else
+      {
+        <button type="button" class="composer__mic" @onclick="CorrectAsync" disabled="@(_assistantBusy || Dictating)"
+                aria-label="Revisar a mensagem com a assistente" title="Revisar antes de mandar (assistente)"><Icon Name="assistente" /></button>
+      }
+    }
     <button type="submit" class="composer__send" disabled="@(!CanSend)" aria-label="Enviar" title="Enviar">
       <Icon Name="enviar" />
     </button>
@@ -409,6 +464,10 @@
     private ElementReference _search;
     private ChatDictation _dictation = default!;
     private string _draft = "";
+    private readonly Dictionary<long, string> _explanations = [];
+    private DinoTranslator.Shared.Assistant.AssistantCorrection? _correction;
+    private IReadOnlyList<string>? _suggestions;
+    private bool _assistantBusy;
     private string _beforeDictation = "";
     private string _editText = "";
     private string _query = "";
@@ -499,6 +558,7 @@
         _dictation.Changed += OnDictated;
         Keys.Pressed += OnShortcut;
         Preferences.Changed += OnChanged;
+        Assistant.Changed += OnChanged;
         Alerts.Viewing = Channel.Id;
         var channelId = Channel.Id;
         _uploads = new ChatUploads((name, content, token) => Api.UploadAsync(channelId, name, content, token), async id => await Api.DiscardAttachmentAsync(id));
@@ -795,13 +855,11 @@
     private async Task DeleteAsync(MessageInfo message) => _error = await State.DeleteAsync(message);
 
     /// <summary>A tradução que a pessoa lê (null se a mensagem já está no idioma dela, é dela ou ainda traduz).</summary>
-    private string? TranslationFor(MessageInfo message) =>
-        message.Author.Id == State.Me?.Id || message.Deleted || message.Content.Length == 0 || ReadLanguage is not { } target || message.Language == target || Glossary is not { } glossary ? null :
-        State.Translator.Get(message.Id, message.EditedAt, message.Content, message.Language, target, glossary);
+    private string? TranslationFor(MessageInfo message) => Translation(message).Text;
 
     private bool Pending(MessageInfo message) =>
         message.Author.Id != State.Me?.Id && !message.Deleted && message.Content.Length > 0 && ReadLanguage is { } target && message.Language != target &&
-        State.Translator.Available && TranslationFor(message) is null;
+        (State.Translator.Available || AssistantOn) && TranslationFor(message) is null;
 
     private Task ChangeReadInAsync(ChangeEventArgs e) => SaveConversation(Conversation with
     {
@@ -812,6 +870,92 @@
 
     private Task ChangeNotifyAsync(ChangeEventArgs e) =>
         SaveConversation(Conversation with { Notify = Enum.TryParse<NotifyLevel>(e.Value?.ToString(), out var level) && Enum.IsDefined(level) ? level : NotifyLevel.All });
+
+    /// <summary>A assistente vale nesta conversa: Pro, assistente pronta (aceite e crédito) e não desligada aqui.</summary>
+    private bool AssistantOn => State.Pro && !Conversation.NoAssistant && Assistant.Ready;
+
+    /// <summary>A última mensagem é de outra pessoa: dá para sugerir respostas.</summary>
+    private bool CanSuggest => Messages.Items.LastOrDefault(m => !m.Deleted && m.Content.Length > 0) is { } last && last.Author.Id != State.Me?.Id;
+
+    /// <summary>A tradução da mensagem para quem lê; no Pro, as recentes pela assistente (com o contexto).</summary>
+    private (string? Text, bool Assistant) Translation(MessageInfo message) =>
+        message.Author.Id == State.Me?.Id || message.Deleted || message.Content.Length == 0 || ReadLanguage is not { } target || message.Language == target || Glossary is not { } glossary
+            ? (null, false)
+            : State.Translator.Lookup(message.Id, message.EditedAt, message.Content, message.Language, target, glossary,
+                State.Pro && !Conversation.NoAssistant && Assistant.IsRecent(message.CreatedAt) ? Channel.Id : null);
+
+    private async Task ExplainAsync(MessageInfo message)
+    {
+        _assistantBusy = true;
+        _error = null;
+        var result = await Assistant.ExplainAsync(Channel.Id, message.Id, ReadLanguage is { } target && target != PreferenceLimits.Original ? target : MyLanguage);
+        _assistantBusy = false;
+        if (result.Value is { } explanation)
+        {
+            _explanations[message.Id] = explanation.Text;
+        }
+        else
+        {
+            _error = result.Error;
+        }
+    }
+
+    private async Task CorrectAsync()
+    {
+        var draft = _draft.Trim();
+        if (draft.Length == 0)
+        {
+            return;
+        }
+        _assistantBusy = true;
+        _error = null;
+        _notice = null;
+        var result = await Assistant.CorrectAsync(Channel.Id, draft, MyLanguage);
+        _assistantBusy = false;
+        if (result.Value is not { } correction)
+        {
+            _error = result.Error;
+        }
+        else if (!correction.Changed(draft))
+        {
+            _notice = "A assistente não achou nada para corrigir.";
+        }
+        else
+        {
+            _correction = correction;
+        }
+    }
+
+    private void UseCorrection()
+    {
+        if (_correction is { } correction)
+        {
+            _draft = correction.Text;
+            _correction = null;
+        }
+    }
+
+    private async Task SuggestAsync()
+    {
+        _assistantBusy = true;
+        _error = null;
+        var result = await Assistant.SuggestAsync(Channel.Id, MyLanguage);
+        _assistantBusy = false;
+        if (result.Value is { } suggestions)
+        {
+            _suggestions = suggestions.Replies;
+        }
+        else
+        {
+            _error = result.Error;
+        }
+    }
+
+    private void UseSuggestion(string reply)
+    {
+        _draft = reply;
+        _suggestions = null;
+    }
 
     private Task ChangeAssistantAsync(ChangeEventArgs e) => SaveConversation(Conversation with { NoAssistant = e.Value?.ToString() == "desligada" });
 
@@ -960,6 +1104,7 @@
         _dictation.Changed -= OnDictated;
         Keys.Pressed -= OnShortcut;
         Preferences.Changed -= OnChanged;
+        Assistant.Changed -= OnChanged;
         if (Alerts.Viewing == Channel.Id)
         {
             Alerts.Viewing = null;

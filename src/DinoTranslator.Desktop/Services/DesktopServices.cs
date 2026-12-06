@@ -43,6 +43,7 @@ public static class DesktopServices
         services.AddSingleton<ISessionStore>(new DpapiSessionStore(settings.SessionFile));
         services.AddSingleton<AuthClient>();
         services.AddSingleton<Plus.PlusApi>();
+        services.AddSingleton<Plus.AssistantClient>();
         services.AddSingleton<Plus.MessageTranslator>();
         services.AddSingleton<Plus.PlusState>();
         services.AddSingleton<Plus.IRelayProvider, Plus.PlusRelay>();

@@ -2,6 +2,7 @@
 @using DinoTranslator.Shared.Assistant
 @inject DinoTranslator.Desktop.Services.Plus.PlusState Plus
 @inject DinoTranslator.Desktop.Services.Plus.PlusApi Api
+@inject DinoTranslator.Desktop.Services.Plus.AssistantClient Assistant
 @inject NavigationManager Navigation
 
 @* A assistente do Pro: o aceite (o que vai para o provedor externo e o que fica no servidor), os créditos do mês
@@ -97,6 +98,10 @@
             var result = await Api.AssistantStatusAsync();
             _status = result.Value;
             _error = result.Error;
+            if (_status is { } status)
+            {
+                Assistant.Update(status);
+            }
         }
     }
 
@@ -109,6 +114,7 @@
         if (result.Value is { } status)
         {
             _status = status;
+            Assistant.Update(status);
         }
         _error = result.Error;
     }
