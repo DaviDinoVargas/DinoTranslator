@@ -151,7 +151,16 @@ Controles do servidor da versão paga (contas, grupos, chat e chamadas em grupo)
 - Só retransmissão: `no-stun` (sem reflexão de STUN), `no-tcp-relay`, `no-software-attribute`, `fingerprint`, CLI desligada; cotas por credencial (12 alocações), no total (1.200) e banda por sessão (10 Mbit/s).
 - A mídia continua cifrada de ponta a ponta (DTLS-SRTP): o coturn só repassa pacotes.
 
-### 5.6 Infraestrutura
+### 5.6 Assistente do Pro (provedor externo)
+
+- O endereço e a chave do provedor externo ficam só no servidor (`Assistant:Endpoint` e `Assistant:ApiKey` por variável de ambiente ou segredo); o app nunca fala com o provedor e nunca vê a chave. O aceite mostra o nome do provedor (`Assistant:ProviderName`).
+- Nada vai para a assistente sem o aceite explícito da versão atual do texto (o que vai, para onde e o que fica guardado). Cada aceite e cada recusa ficam registrados; se o texto mudar, a versão sobe e o aceite antigo deixa de valer. A pessoa desliga em tudo (na tela da assistente) ou em cada conversa (`NoAssistant` nas preferências), e o servidor confere as duas coisas antes de chamar o provedor.
+- Só conta Pro com o plano valendo (conferido no banco a cada pedido, além do token); limite por conta de 30 pedidos por minuto, limite mensal por recurso e créditos do mês conferidos antes de chamar.
+- O livro de consumo guarda conta, recurso, modelo, tokens, custo, tempo e resultado; nunca o texto da conversa. Falha ou prazo estourado (25 s) do provedor não custa nem conta uso, e o app segue com a tradução local.
+- O cache das respostas (para não pagar duas vezes o mesmo pedido) vale no máximo 24 h e é separado por conversa (ou por conta, fora de conversa): a chave é um hash, e ninguém descobre pelo custo ou pela demora o que outra pessoa mandou para a assistente.
+- O provedor falso (`Assistant:Provider=falso`, respostas de teste sem rede) avisa no log ao subir; serve só para os testes.
+
+### 5.7 Infraestrutura
 
 - Firewall negando tudo exceto 80 e 443 (HTTPS), 7881/TCP e 7882/UDP (LiveKit), 3478 UDP/TCP (TURN), faixa de relay do TURN (49160–49999/UDP) e SSH.
 - SSH só por chave, sem login de root.

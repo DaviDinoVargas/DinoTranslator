@@ -104,6 +104,15 @@
               <Icon Name="seta" />
             </button>
           }
+          @if (Auth.CurrentUser is { Plan: DinoTranslator.Shared.Auth.AccountPlan.Plus or DinoTranslator.Shared.Auth.AccountPlan.Pro })
+          {
+            <button type="button" class="setting-row" @onclick="@(() => Navigation.NavigateTo("/configuracoes/assistente"))">
+              <span class="setting-row__icon setting-row__icon--laranja"><Icon Name="assistente" /></span>
+              <span class="setting-row__label">Assistente</span>
+              <span class="setting-row__value">Pro</span>
+              <Icon Name="seta" />
+            </button>
+          }
           <button type="button" class="setting-row" @onclick="@(() => Navigation.NavigateTo("/configuracoes/aparencia"))">
             <span class="setting-row__icon setting-row__icon--laranja"><Icon Name="tema" /></span>
             <span class="setting-row__label">Aparência</span>

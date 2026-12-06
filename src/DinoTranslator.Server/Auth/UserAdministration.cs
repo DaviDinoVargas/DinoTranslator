@@ -188,6 +188,41 @@ public sealed class UserAdministration(
         await sessions.InvalidateAsync(user.Id, cancellationToken);
     }
 
+    /// <summary>Pacote extra de créditos da assistente para o mês corrente; devolve o total extra do mês.</summary>
+    public async Task<int> GrantAssistantCreditsAsync(string userName, int credits, CancellationToken cancellationToken = default)
+    {
+        if (credits is <= 0 or > 1_000_000)
+        {
+            throw new UserAdministrationException("Créditos inválidos: use de 1 a 1000000.");
+        }
+        var user = await FindAsync(userName, cancellationToken);
+        var now = time.GetUtcNow().UtcDateTime;
+        var (start, _) = Assistant.AssistantGateway.Period(now);
+        db.AssistantCreditGrants.Add(new AssistantCreditGrant { UserId = user.Id, Credits = credits, PeriodStartUtc = start, CreatedAtUtc = now });
+        await db.SaveChangesAsync(cancellationToken);
+        return await db.AssistantCreditGrants.Where(g => g.UserId == user.Id && g.PeriodStartUtc == start).SumAsync(g => g.Credits, cancellationToken);
+    }
+
+    /// <summary>Consumo da assistente do mês corrente: por recurso, usos, falhas e custo (milionésimos de dólar).</summary>
+    public async Task<IReadOnlyList<(string Feature, int Uses, int Failures, long CostMicros, int AverageMs)>> AssistantUsageAsync(string userName, CancellationToken cancellationToken = default)
+    {
+        var user = await FindAsync(userName, cancellationToken);
+        var (start, end) = Assistant.AssistantGateway.Period(time.GetUtcNow().UtcDateTime);
+        var rows = await db.AssistantUsage.AsNoTracking()
+            .Where(u => u.UserId == user.Id && u.CreatedAtUtc >= start && u.CreatedAtUtc < end)
+            .GroupBy(u => u.Feature)
+            .Select(g => new
+            {
+                Feature = g.Key,
+                Uses = g.Count(u => u.Outcome != AssistantUsageOutcome.Failed),
+                Failures = g.Count(u => u.Outcome == AssistantUsageOutcome.Failed),
+                Cost = g.Sum(u => u.CostMicros),
+                Average = g.Average(u => (double)u.LatencyMs),
+            })
+            .ToListAsync(cancellationToken);
+        return [.. rows.OrderBy(r => r.Feature, StringComparer.Ordinal).Select(r => (r.Feature, r.Uses, r.Failures, r.Cost, (int)Math.Round(r.Average)))];
+    }
+
     private async Task<User> FindAsync(string userName, CancellationToken cancellationToken)
     {
         var normalized = Credentials.NormalizeUserName(userName);

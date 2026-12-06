@@ -24,6 +24,7 @@ A versão grátis (chamada por código) segue com tudo, inclusive o que é só p
 | Python 3.11 (incorporável) | motor auxiliar | PSF | aviso |
 | Bibliotecas CUDA da NVIDIA (cuBLAS, cuDNN, NVRTC) | placa de vídeo | NVIDIA CUDA EULA (redistribuição permitida junto do app) | seguir a EULA |
 | Fonte Inter | interface | SIL OFL 1.1 | aviso |
+| Provedor externo de linguagem (configurado no servidor) | Assistente do Pro: tradução com contexto, resumo, correção, explicações e sugestões | serviço pago com termos comerciais (sem uso do texto para treino) | seguir os termos do provedor |
 | Azure Speech (se a pessoa configurar) | reconhecimento e tradução na nuvem | serviço pago da Microsoft, com a chave da própria pessoa | termos da Microsoft |
 
 ## Fora do serviço pago

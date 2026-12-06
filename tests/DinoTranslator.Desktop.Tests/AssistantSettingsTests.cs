@@ -1,0 +1,40 @@
+using DinoTranslator.Desktop.Components.Pages;
+using DinoTranslator.Shared.Assistant;
+using DinoTranslator.Shared.Social;
+
+namespace DinoTranslator.Desktop.Tests;
+
+/// <summary>A tela da assistente (Pro) e o ajuste "Assistente nesta conversa".</summary>
+public sealed class AssistantSettingsTests
+{
+    [Theory]
+    [InlineData(0, 5000, 0)]
+    [InlineData(1, 5000, 5)]
+    [InlineData(2500, 5000, 50)]
+    [InlineData(5001, 5000, 100)]
+    [InlineData(3, 0, 100)]
+    public void Barra_dos_creditos_anda_de_5_em_5(int used, int total, int step) =>
+        Assert.Equal(step, AssistantSettingsPage.Step(used, total));
+
+    [Fact]
+    public void Assistente_desligada_na_conversa_fica_guardada_e_ligada_volta_ao_padrao()
+    {
+        var channel = Guid.NewGuid();
+        var off = UserPreferences.Default.With(new ConversationPreference(channel, NoAssistant: true));
+
+        Assert.True(off.For(channel).NoAssistant);
+        Assert.False(off.SameAs(UserPreferences.Default));
+        Assert.Null(off.With(off.For(channel) with { NoAssistant = false }).Conversations);
+    }
+
+    [Fact]
+    public void Status_conta_os_creditos_que_sobram()
+    {
+        var status = new AssistantStatus(true, true, DateTimeOffset.UtcNow, 100, 130, DateTimeOffset.UtcNow, []);
+
+        Assert.True(status.Consented);
+        Assert.Equal(0, status.CreditsLeft);
+        Assert.Equal(5, AssistantFeatures.All.Count);
+        Assert.All(AssistantFeatures.All, f => Assert.NotEqual(f, AssistantFeatures.Name(f)));
+    }
+}

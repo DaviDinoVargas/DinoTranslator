@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using DinoTranslator.Shared.Assistant;
 using DinoTranslator.Shared.Social;
 
 namespace DinoTranslator.Desktop.Services.Plus;
@@ -146,6 +147,11 @@ public sealed class PlusApi(PlusHttp plus, AuthClient auth)
     public Task<ApiResult<DirectInfo>> OpenDirectAsync(Guid userId) => SendAsync<DirectInfo>(HttpMethod.Post, SocialRoutes.Direct(userId));
 
     public Task<ApiResult<VoiceJoin>> JoinVoiceAsync(Guid channelId) => SendAsync<VoiceJoin>(HttpMethod.Post, SocialRoutes.ChannelVoice(channelId));
+
+    public Task<ApiResult<AssistantStatus>> AssistantStatusAsync() => SendAsync<AssistantStatus>(HttpMethod.Get, AssistantRoutes.Status);
+
+    public Task<ApiResult<AssistantStatus>> AssistantConsentAsync(bool accepted) =>
+        SendAsync<AssistantStatus>(HttpMethod.Put, AssistantRoutes.Consent, new AssistantConsentRequest(accepted, accepted ? AssistantConsentText.Version : 0));
 
     public Task<ApiResult<List<Guid>>> VoiceMembersAsync(Guid channelId) => SendAsync<List<Guid>>(HttpMethod.Get, SocialRoutes.ChannelVoice(channelId));
 

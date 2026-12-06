@@ -50,9 +50,10 @@ public enum NotifyLevel
 /// <summary>Ajustes de uma conversa (direta ou canal de grupo).</summary>
 /// <param name="ReadIn">Em que idioma ler as mensagens dela: null é o do perfil; <see cref="PreferenceLimits.Original"/> não traduz.</param>
 /// <param name="HideOriginal">Esconde o original embaixo da tradução.</param>
-public sealed record ConversationPreference(Guid ChannelId, string? ReadIn = null, bool HideOriginal = false, NotifyLevel Notify = NotifyLevel.All)
+/// <param name="NoAssistant">Pro: nada desta conversa vai para a assistente (o servidor também confere).</param>
+public sealed record ConversationPreference(Guid ChannelId, string? ReadIn = null, bool HideOriginal = false, NotifyLevel Notify = NotifyLevel.All, bool NoAssistant = false)
 {
-    public bool IsDefault => ReadIn is null && !HideOriginal && Notify == NotifyLevel.All;
+    public bool IsDefault => ReadIn is null && !HideOriginal && Notify == NotifyLevel.All && !NoAssistant;
 }
 
 public static partial class PreferenceLimits
