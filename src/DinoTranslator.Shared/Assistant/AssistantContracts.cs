@@ -5,6 +5,7 @@ public static class AssistantRoutes
 {
     public const string Status = "/api/assistente/estado";
     public const string Consent = "/api/assistente/consentimento";
+    public const string Summary = "/api/assistente/resumo";
 }
 
 /// <summary>Os recursos da assistente do Pro; cada um tem o seu limite mensal.</summary>
@@ -73,3 +74,63 @@ public sealed record AssistantFeatureUsage(string Feature, int Used, int Limit);
 
 /// <param name="Version">A versão do texto que a pessoa leu (<see cref="AssistantConsentText.Version"/>).</param>
 public sealed record AssistantConsentRequest(bool Accepted, int Version);
+
+/// <summary>Limites do pedido de resumo (uma ata de até umas 3 horas de conversa).</summary>
+public static class SummaryLimits
+{
+    public const int MaxLines = 3000;
+    public const int MaxLineLength = 2000;
+    public const int MaxTotalChars = 200_000;
+    public const int MaxSpeakerLength = 64;
+
+    /// <summary>Corpo do pedido no servidor (o resto da API aceita até 64 KB).</summary>
+    public const int MaxRequestBytes = 1024 * 1024;
+
+    public const int MaxTopics = 12;
+    public const int MaxTasks = 20;
+    public const int MaxDecisions = 12;
+    public const int MaxItemLength = 300;
+    public const int MaxSummaryLength = 2000;
+
+    /// <summary>O que há de errado no pedido, ou null.</summary>
+    public static string? Validate(SummaryRequest? request)
+    {
+        if (request is null || !Languages.IsSupported(request.Language))
+        {
+            return "Idioma do resumo inválido.";
+        }
+        if (request.Lines is not { Count: > 0 and <= MaxLines } lines)
+        {
+            return $"A ata precisa ter de 1 a {MaxLines} falas.";
+        }
+        var total = 0;
+        foreach (var line in lines)
+        {
+            if (line is null || string.IsNullOrWhiteSpace(line.Text) || line.Text.Length > MaxLineLength
+                || (line.Translation?.Length ?? 0) > MaxLineLength
+                || string.IsNullOrWhiteSpace(line.Speaker) || line.Speaker.Length > MaxSpeakerLength)
+            {
+                return "Fala inválida na ata.";
+            }
+            total += line.Text.Length + (line.Translation?.Length ?? 0);
+        }
+        return total > MaxTotalChars ? "A ata é grande demais para resumir de uma vez." : null;
+    }
+}
+
+/// <summary>Uma fala da ata enviada para o resumo.</summary>
+public sealed record SummaryLine(string Speaker, string Text, string? Translation = null, bool Written = false);
+
+/// <param name="Language">Idioma em que o resumo deve vir (o da pessoa).</param>
+public sealed record SummaryRequest(string Language, IReadOnlyList<SummaryLine> Lines);
+
+/// <summary>Resumo da chamada: o que se falou, os assuntos, as tarefas e as decisões.</summary>
+public sealed record CallSummary(
+    string Summary,
+    IReadOnlyList<string> Topics,
+    IReadOnlyList<SummaryTask> Tasks,
+    IReadOnlyList<string> Decisions);
+
+/// <param name="Who">Quem ficou de fazer (vazio se a conversa não disse).</param>
+/// <param name="When">Prazo dito na conversa (vazio se não houve).</param>
+public sealed record SummaryTask(string What, string Who, string When);

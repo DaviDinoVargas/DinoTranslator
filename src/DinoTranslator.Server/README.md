@@ -130,6 +130,7 @@ Tudo abaixo exige token de conta com Plus válido; conta grátis recebe 403.
 | GET / POST | `/api/conversas` / `/api/conversas/{conta}` | conversa direta só entre amigos ou quem está num mesmo grupo |
 | GET | `/api/assistente/estado` | a própria conta: aceite, créditos e uso do mês de cada recurso da assistente |
 | PUT | `/api/assistente/consentimento` `{accepted, version}` | a própria conta; aceitar exige a versão atual do texto |
+| POST | `/api/assistente/resumo` `{language, lines}` | só Pro com a assistente aceita: resumo, assuntos, tarefas e decisões da ata (até 1 MB) |
 | WS | `/hubs/app` | eventos: mensagens, digitando, presença, mudanças de grupo e de amigos |
 
 - A mensagem é guardada como foi escrita, com o idioma de quem escreveu; cada app traduz para o idioma de quem lê, com o próprio motor. O servidor não traduz nem envia texto a serviços de fora.

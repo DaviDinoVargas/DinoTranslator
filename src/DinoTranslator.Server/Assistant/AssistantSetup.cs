@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using DinoTranslator.Server.Auth;
 using DinoTranslator.Server.Social;
 using DinoTranslator.Shared.Assistant;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace DinoTranslator.Server.Assistant;
@@ -17,6 +18,7 @@ public static class AssistantSetup
         services.AddSingleton(options);
         services.AddSingleton<AssistantMetrics>();
         services.AddScoped<AssistantGateway>();
+        services.AddScoped<SummaryService>();
         services.AddSingleton<IAssistantProvider>(provider => options.Provider switch
         {
             AssistantOptions.Remote => new HttpAssistantProvider(options),
@@ -48,6 +50,12 @@ public static class AssistantSetup
             Results.Ok(await assistant.StatusAsync(Me(user), ct)));
         plus.MapPut(AssistantRoutes.Consent, async (AssistantConsentRequest request, ClaimsPrincipal user, AssistantGateway assistant, CancellationToken ct) =>
             (await assistant.ConsentAsync(Me(user), request, ct)).ToResult()).RequireRateLimiting(SocialSetup.ActionRateLimit);
+
+        var pro = app.MapGroup(string.Empty).RequireAuthorization(AuthClaims.ProPolicy).RequireRateLimiting(AssistantRateLimit);
+        // A ata inteira vai no corpo: o limite sobe só aqui (o resto da API aceita até 64 KB).
+        pro.MapPost(AssistantRoutes.Summary, async (SummaryRequest request, ClaimsPrincipal user, SummaryService summaries, CancellationToken ct) =>
+            (await summaries.SummarizeAsync(Me(user), request, ct)).ToResult())
+            .WithMetadata(new RequestSizeLimitAttribute(SummaryLimits.MaxRequestBytes));
         return app;
     }
 }
