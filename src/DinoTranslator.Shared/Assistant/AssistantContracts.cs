@@ -10,6 +10,7 @@ public static class AssistantRoutes
     public const string Correct = "/api/assistente/correcao";
     public const string Explain = "/api/assistente/explicacao";
     public const string Suggest = "/api/assistente/sugestoes";
+    public const string Profile = "/api/assistente/perfil";
 }
 
 /// <summary>Os recursos da assistente do Pro; cada um tem o seu limite mensal.</summary>
@@ -182,3 +183,68 @@ public sealed record AssistantExplanation(string Text);
 public sealed record AssistantSuggestRequest(Guid ChannelId, string Language);
 
 public sealed record AssistantSuggestions(IReadOnlyList<string> Replies);
+
+/// <summary>
+/// Perfil linguístico da pessoa (Pro): como ela gosta de ler e escrever. Fica no servidor só com a
+/// Assistente aceita, entra nos pedidos de tradução, correção e sugestões dela, e é apagado quando ela
+/// apaga ou desliga a assistente.
+/// </summary>
+/// <param name="Formality">"formal", "informal" ou null (seguir o tom de quem escreveu).</param>
+/// <param name="Region">De onde é o jeito de falar dela (ex.: "Rio de Janeiro", "Kyiv").</param>
+/// <param name="Style">Como ela escreve, em poucas palavras (ex.: "direto, com humor, sem emojis").</param>
+/// <param name="Vocabulary">Palavras e expressões que ela usa e quer ver nas traduções.</param>
+/// <param name="Shared">
+/// Tradução bilateral: o perfil (região, estilo e vocabulário, sem a formalidade) também ajuda a assistente
+/// de quem lê as mensagens dela a entender o jeito dela escrever. Desligado por padrão.
+/// </param>
+public sealed record LinguisticProfile(
+    string? Formality = null,
+    string? Region = null,
+    string? Style = null,
+    IReadOnlyList<string>? Vocabulary = null,
+    bool Shared = false)
+{
+    public static readonly LinguisticProfile Empty = new();
+
+    public bool IsEmpty => Formality is null && string.IsNullOrWhiteSpace(Region) && string.IsNullOrWhiteSpace(Style) && Vocabulary is not { Count: > 0 };
+
+    /// <summary>O mesmo perfil com espaços tirados e termos repetidos ou vazios fora.</summary>
+    public LinguisticProfile Normalized() => new(
+        Formality,
+        string.IsNullOrWhiteSpace(Region) ? null : Region.Trim(),
+        string.IsNullOrWhiteSpace(Style) ? null : Style.Trim(),
+        Vocabulary is null ? null : [.. Vocabulary.Where(w => !string.IsNullOrWhiteSpace(w)).Select(w => w.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)],
+        Shared);
+}
+
+public static class ProfileLimits
+{
+    public const int MaxRegionLength = 60;
+    public const int MaxStyleLength = 300;
+    public const int MaxVocabulary = 30;
+    public const int MaxTermLength = 60;
+
+    public static readonly IReadOnlyList<string> Formalities = ["formal", "informal"];
+
+    /// <summary>O que há de errado no perfil, ou null.</summary>
+    public static string? Validate(LinguisticProfile? profile)
+    {
+        if (profile is null)
+        {
+            return "Perfil inválido.";
+        }
+        if (profile.Formality is not null && !Formalities.Contains(profile.Formality))
+        {
+            return "Formalidade inválida.";
+        }
+        if ((profile.Region?.Length ?? 0) > MaxRegionLength || (profile.Style?.Length ?? 0) > MaxStyleLength)
+        {
+            return $"Região até {MaxRegionLength} caracteres e estilo até {MaxStyleLength}.";
+        }
+        if (profile.Vocabulary is { } words && (words.Count > MaxVocabulary || words.Any(w => w is null || w.Length > MaxTermLength)))
+        {
+            return $"Até {MaxVocabulary} palavras, cada uma com até {MaxTermLength} caracteres.";
+        }
+        return null;
+    }
+}

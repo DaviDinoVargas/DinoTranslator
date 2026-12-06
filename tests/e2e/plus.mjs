@@ -486,9 +486,23 @@ try {
   result.assistente_ligada_a = await waitFor(a, text(".assistant-settings .chat__notice"), "Assistente ligada (A)", 10000);
   result.assistente_creditos_a = await waitFor(a, text(".assistant-settings__left"), "créditos da assistente (A)", 5000);
   result.assistente_provedor_a = await waitFor(a, text(".assistant-settings__meta strong"), "provedor no aceite (A)", 5000);
+  // Perfil linguístico: guarda, confere depois de reabrir a tela e apaga.
+  const profileField = (label) => `[...document.querySelectorAll('.assistant-settings__profile .field')].find(f => f.querySelector('.field__label')?.textContent.startsWith(${JSON.stringify(label)}))?.querySelector('input, select')`;
+  const fill = (label, value) => `(() => { const i = ${profileField(label)}; if (!i) return false; i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`;
+  await waitFor(a, fill("Formalidade", "informal"), "formalidade do perfil (A)", 10000);
+  await waitFor(a, fill("Região", "Rio de Janeiro"), "região do perfil (A)", 5000);
+  await waitFor(a, fill("Palavras", "valeu, bora"), "palavras do perfil (A)", 5000);
+  await waitFor(a, click("Guardar o perfil"), "guardar o perfil (A)", 5000);
+  result.assistente_perfil_a = await waitFor(a, `(() => { const n = document.querySelector('.assistant-settings__profile .chat__notice'); return n?.textContent.includes('Perfil guardado') ? n.textContent.trim() : null; })()`, "perfil guardado (A)", 10000);
   if (process.env.E2E_SHOTS) {
     await a.screenshot(`${process.env.E2E_SHOTS}-plus-assistente-dino.png`);
   }
+  await a.evaluate(`Blazor.navigateTo('/'); true`);
+  await waitFor(a, `location.pathname === '/'`, "voltar ao início (A)", 5000);
+  await a.evaluate(`Blazor.navigateTo('/configuracoes/assistente'); true`);
+  result.assistente_perfil_relido_a = await waitFor(a, `(() => { const r = ${profileField("Região")}; const w = ${profileField("Palavras")}; return r?.value ? r.value + ' | ' + w?.value : null; })()`, "perfil relido (A)", 10000);
+  await waitFor(a, click("Apagar o perfil"), "apagar o perfil (A)", 5000);
+  result.assistente_perfil_apagado_a = await waitFor(a, `(() => { const n = document.querySelector('.assistant-settings__profile .chat__notice'); return n?.textContent.includes('apagado') && !${profileField("Região")}?.value ? n.textContent.trim() : null; })()`, "perfil apagado (A)", 10000);
   await a.evaluate(`Blazor.navigateTo('/atas'); true`);
   await waitFor(a, `(() => { const r = document.querySelector('.minutes .setting-row'); if (!r) return false; r.click(); return true; })()`, "abrir a ata (A)", 10000);
   await waitFor(a, click("Resumir com a assistente"), "resumir a ata (A)", 10000);

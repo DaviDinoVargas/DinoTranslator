@@ -4566,6 +4566,17 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+/* Perfil linguístico: o formulário e os botões lado a lado. */
+.assistant-settings__profile {
+  margin-top: 4px;
+}
+
+.assistant-settings__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* Resumo da chamada pela assistente (Pro), em cima das falas da ata. */
 .minutes__summary {
   display: grid;
