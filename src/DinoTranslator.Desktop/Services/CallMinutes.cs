@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DinoTranslator.Shared;
+using DinoTranslator.Shared.Assistant;
 
 namespace DinoTranslator.Desktop.Services;
 
@@ -19,20 +20,29 @@ public sealed record MinutesLine(
     bool Written);
 
 /// <summary>Ata de uma chamada: o que foi dito enquanto ela esteve ligada.</summary>
+/// <param name="Summary">Resumo feito pela assistente (Pro), quando a pessoa pede; fica guardado junto.</param>
 public sealed record CallMinutes(
     string Id,
     DateTimeOffset StartedAt,
     DateTimeOffset EndedAt,
     string Me,
     string Peer,
-    IReadOnlyList<MinutesLine> Lines);
+    IReadOnlyList<MinutesLine> Lines,
+    CallSummary? Summary = null)
+{
+    /// <summary>O pedido de resumo: cada fala com a tradução, no idioma em que a pessoa quer ler.</summary>
+    public SummaryRequest SummaryRequest(string language) => new(language,
+        [.. Lines
+            .Where(l => !string.IsNullOrWhiteSpace(l.SourceText))
+            .Select(l => new SummaryLine(l.Speaker, l.SourceText, string.IsNullOrWhiteSpace(l.TranslatedText) ? null : l.TranslatedText, l.Written))]);
+}
 
 public sealed record MinutesSummary(string Id, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Peer, int Lines);
 
 /// <summary>
 /// Atas guardadas neste computador, cada uma num arquivo cifrado com a chave do Windows da pessoa
 /// (DPAPI): outro usuário do computador, ou o arquivo copiado para outra máquina, não lê. Nada vai
-/// para servidor nenhum; exportar em texto é escolha da pessoa.
+/// para servidor nenhum sozinho: exportar em texto ou pedir o resumo da assistente (Pro) é escolha da pessoa.
 /// </summary>
 public sealed partial class CallMinutesStore(string folder)
 {
@@ -104,6 +114,26 @@ public sealed partial class CallMinutesStore(string folder)
         text.AppendLine(string.Create(culture,
             $"{Local(minutes.StartedAt):d 'de' MMMM 'de' yyyy, HH:mm} – {Local(minutes.EndedAt):HH:mm} ({Math.Max(1, (int)Math.Round(duration.TotalMinutes))} min)"));
         text.AppendLine();
+        if (only is null && minutes.Summary is { } summary)
+        {
+            text.AppendLine("Resumo (assistente)");
+            text.AppendLine(summary.Summary);
+            if (summary.Topics.Count > 0)
+            {
+                text.AppendLine("Assuntos: " + string.Join("; ", summary.Topics));
+            }
+            foreach (var task in summary.Tasks)
+            {
+                var who = task.Who.Length > 0 ? $"{task.Who}: " : string.Empty;
+                var when = task.When.Length > 0 ? $" ({task.When})" : string.Empty;
+                text.AppendLine($"Tarefa: {who}{task.What}{when}");
+            }
+            foreach (var decision in summary.Decisions)
+            {
+                text.AppendLine("Decidido: " + decision);
+            }
+            text.AppendLine();
+        }
         foreach (var line in only ?? minutes.Lines)
         {
             var written = line.Written ? " (escrito)" : string.Empty;

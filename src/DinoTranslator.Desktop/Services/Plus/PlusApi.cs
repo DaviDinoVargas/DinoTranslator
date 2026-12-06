@@ -153,10 +153,18 @@ public sealed class PlusApi(PlusHttp plus, AuthClient auth)
     public Task<ApiResult<AssistantStatus>> AssistantConsentAsync(bool accepted) =>
         SendAsync<AssistantStatus>(HttpMethod.Put, AssistantRoutes.Consent, new AssistantConsentRequest(accepted, accepted ? AssistantConsentText.Version : 0));
 
+    public Task<ApiResult<CallSummary>> SummarizeAsync(SummaryRequest request) => AssistantAsync<CallSummary>(AssistantRoutes.Summary, request);
+
     public Task<ApiResult<List<Guid>>> VoiceMembersAsync(Guid channelId) => SendAsync<List<Guid>>(HttpMethod.Get, SocialRoutes.ChannelVoice(channelId));
 
     private static readonly TimeSpan ApiTimeout = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan FileTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>A assistente pensa antes de responder: espera mais que o prazo do servidor com o provedor (25 s).</summary>
+    private static readonly TimeSpan AssistantTimeout = TimeSpan.FromSeconds(40);
+
+    private Task<ApiResult<T>> AssistantAsync<T>(string route, object body) =>
+        ExchangeAsync(HttpMethod.Post, route, JsonContent.Create(body, body.GetType()), AssistantTimeout, null, ReadJsonAsync<T>, CancellationToken.None);
 
     private Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string route, object? body = null) =>
         ExchangeAsync(method, route, body is null ? null : JsonContent.Create(body, body.GetType()), ApiTimeout, null, ReadJsonAsync<T>, CancellationToken.None);

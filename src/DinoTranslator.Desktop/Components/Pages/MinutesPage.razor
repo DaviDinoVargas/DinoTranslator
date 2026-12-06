@@ -1,8 +1,11 @@
 @page "/atas"
 @page "/atas/{Id}"
 @implements IDisposable
+@using DinoTranslator.Shared.Assistant
 @inject CallMinutesStore Store
 @inject NavigationManager Navigation
+@inject DinoTranslator.Desktop.Services.Plus.PlusState Plus
+@inject DinoTranslator.Desktop.Services.Plus.PlusApi Api
 
 @* Atas das chamadas guardadas neste computador: lista, leitura, copiar trechos, exportar e apagar. *@
 <main class="handshake">
@@ -23,6 +26,12 @@
           <Icon Name="copiar" />Copiar @(_selected.Count == 0 ? "trechos" : $"{_selected.Count} {(_selected.Count == 1 ? "trecho" : "trechos")}")
         </button>
         <button type="button" class="button" @onclick="Export"><Icon Name="baixar" />Exportar texto…</button>
+        @if (Plus.Pro)
+        {
+          <button type="button" class="button" disabled="@_summarizing" @onclick="SummarizeAsync">
+            <Icon Name="assistente" />@(_summarizing ? "Resumindo…" : minutes.Summary is null ? "Resumir com a assistente" : "Resumir de novo")
+          </button>
+        }
         <button type="button" class="button button--quiet" @onclick="() => _confirmDelete = true"><Icon Name="lixeira" />Apagar</button>
       </div>
       @if (_confirmDelete)
@@ -36,6 +45,63 @@
       @if (_notice is { } notice)
       {
         <p class="minutes__notice" role="status"><Icon Name="ok" Class="icon--inline" />@notice</p>
+      }
+      @if (_assistantError is { } assistantError)
+      {
+        <p class="login__error" role="alert">
+          <Icon Name="alerta" />@assistantError
+          @if (_assistantSettings)
+          {
+            <button type="button" class="link-button" @onclick="@(() => Navigation.NavigateTo("/configuracoes/assistente"))">Abrir a assistente</button>
+          }
+        </p>
+      }
+      @if (minutes.Summary is { } summary)
+      {
+        <section class="minutes__summary" aria-label="Resumo da chamada">
+          <p class="group-title"><Icon Name="assistente" Class="icon--inline" />Resumo (assistente)</p>
+          <p class="minutes__summary-text">@summary.Summary</p>
+          @if (summary.Topics.Count > 0)
+          {
+            <p class="minutes__summary-label">Assuntos</p>
+            <ul class="minutes__chips">
+              @foreach (var topic in summary.Topics)
+              {
+                <li>@topic</li>
+              }
+            </ul>
+          }
+          @if (summary.Tasks.Count > 0)
+          {
+            <p class="minutes__summary-label">Tarefas e compromissos</p>
+            <ul class="minutes__tasks">
+              @foreach (var task in summary.Tasks)
+              {
+                <li>
+                  @if (task.Who.Length > 0)
+                  {
+                    <strong>@task.Who</strong>
+                  }
+                  <span>@task.What</span>
+                  @if (task.When.Length > 0)
+                  {
+                    <span class="minutes__when"><Icon Name="relogio" Class="icon--inline" />@task.When</span>
+                  }
+                </li>
+              }
+            </ul>
+          }
+          @if (summary.Decisions.Count > 0)
+          {
+            <p class="minutes__summary-label">Decidido</p>
+            <ul class="minutes__tasks">
+              @foreach (var decision in summary.Decisions)
+              {
+                <li><Icon Name="ok" Class="icon--inline" /><span>@decision</span></li>
+              }
+            </ul>
+          }
+        </section>
       }
 
       <ol class="minutes__lines" aria-label="Falas da chamada">
@@ -102,6 +168,9 @@
     private readonly HashSet<int> _selected = [];
     private bool _confirmDelete;
     private string? _notice;
+    private bool _summarizing;
+    private string? _assistantError;
+    private bool _assistantSettings;
 
     [Parameter]
     public string? Id { get; set; }
@@ -115,6 +184,7 @@
         _selected.Clear();
         _confirmDelete = false;
         _notice = null;
+        _assistantError = null;
         _minutes = Id is null ? null : Store.Load(Id);
         _list = Id is null ? Store.List() : [];
     }
@@ -161,6 +231,40 @@
         {
             System.IO.File.WriteAllText(dialog.FileName, CallMinutesStore.ToText(minutes), System.Text.Encoding.UTF8);
             _notice = $"Ata exportada para {System.IO.Path.GetFileName(dialog.FileName)}.";
+        }
+    }
+
+    /// <summary>A ata vai para a assistente (com o aceite da pessoa) e o resumo fica guardado nela, cifrado aqui.</summary>
+    private async Task SummarizeAsync()
+    {
+        if (_minutes is not { } minutes || Plus.Me is not { } me)
+        {
+            return;
+        }
+        _assistantError = null;
+        _assistantSettings = false;
+        _notice = null;
+        var request = minutes.SummaryRequest(me.Language);
+        if (SummaryLimits.Validate(request) is { } invalid)
+        {
+            _assistantError = invalid;
+            return;
+        }
+        _summarizing = true;
+        var result = await Api.SummarizeAsync(request);
+        _summarizing = false;
+        if (result.Value is { } summary)
+        {
+            // Relê do disco: a ata pode ter mudado enquanto a assistente respondia.
+            var current = Store.Load(minutes.Id) ?? minutes;
+            Store.Save(current with { Summary = summary });
+            _minutes = Store.Load(minutes.Id);
+            _notice = "Resumo pronto e guardado na ata.";
+        }
+        else
+        {
+            _assistantError = result.Error ?? "Não foi possível resumir agora.";
+            _assistantSettings = result.Status is System.Net.HttpStatusCode.Forbidden;
         }
     }
 
